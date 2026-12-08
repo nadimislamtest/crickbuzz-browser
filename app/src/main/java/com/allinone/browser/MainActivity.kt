@@ -20,7 +20,7 @@ class MainActivity : Activity() {
     private val favorites= mutableSetOf<String>()
     private var web:WebView?=null
     private var customView:View?=null
-    private var customCallback:WebChromeClient.CustomViewCallback?=null
+    private var customCallback:WebChromeClient.CustomViewCallback?=null\n    private var browserPage:View?=null
     private var blockerAds=true; private var blockerTrackers=true; private var blockerPopups=true
     data class Site(val name:String,val url:String,val hint:String="")
     data class Category(val title:String,val icon:String,val subtitle:String,val colors:IntArray,val sites:MutableList<Site>)
@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         try{val a=JSONArray(prefs.getString("favorites","[]"));for(i in 0 until a.length())favorites.add(a.getString(i))}catch(_:Exception){}
         blockerAds=prefs.getBoolean("ads",true);blockerTrackers=prefs.getBoolean("trackers",true);blockerPopups=prefs.getBoolean("popups",true)
     }
-    private fun saveCustom(){val a=JSONArray();cats.drop(6).forEach{c->val o=JSONObject().put("title",c.title).put("icon",c.icon).put("subtitle",c.subtitle);val ss=JSONArray();c.sites.forEach{s->ss.put(JSONObject().put("name",s.name).put("url",s.url).put("hint",s.hint))};o.put("sites",ss);a.put(o)};prefs.edit().putString("custom_categories",a.toString()).apply()}
+    private fun saveCustom(){val a=JSONArray();cats.forEach{c->val o=JSONObject().put("title",c.title).put("icon",c.icon).put("subtitle",c.subtitle);val ss=JSONArray();c.sites.forEach{s->ss.put(JSONObject().put("name",s.name).put("url",s.url).put("hint",s.hint))};o.put("sites",ss);a.put(o)};prefs.edit().putString("saved_categories",a.toString()).apply()}
     private fun saveFavorites(){val a=JSONArray();favorites.forEach{a.put(it)};prefs.edit().putString("favorites",a.toString()).apply()}
     private fun nav(selected:String)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF11142D.toInt(),0xFF080B1D.toInt()),24,0xFF352080.toInt());listOf("⌂" to "Home","▦" to "Categories","☆" to "Favorites","☰" to "More").forEach{(ic,n)->val c=if(n==selected)0xFFD04BFF.toInt() else muted;val item=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(0,d(7),0,d(7));addView(txt(ic,22f,c,true).apply{gravity=Gravity.CENTER});addView(txt(n,10f,c,true).apply{gravity=Gravity.CENTER});setOnClickListener{when(n){"Home"->showHome();"Categories"->showCategories();"Favorites"->showFavorites();else->showMore()}}};addView(item,LinearLayout.LayoutParams(0,d(60),1f))}}
     private fun top(title:String,back:()->Unit)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(txt("‹",34f).apply{setPadding(0,0,d(15),0);setOnClickListener{back()}});addView(txt(title,20f,white,true),LinearLayout.LayoutParams(0,d(52),1f));addView(txt("⌕",25f).apply{setOnClickListener{showSearch()}})}
@@ -83,16 +83,16 @@ class MainActivity : Activity() {
         val address=EditText(this).apply{setText(url);setTextColor(white);textSize=13f;setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_GO;setBackground(shape(intArrayOf(0xFF1D254A.toInt(),0xFF121A35.toInt()),18));setPadding(d(13),d(7),d(13),d(7));setOnEditorActionListener{_,_,_->web?.loadUrl(normalize(text.toString()));true}};p.addView(address,LinearLayout.LayoutParams(-1,d(46)).apply{topMargin=d(7)})
         web=WebView(this).apply{setBackgroundColor(bg);settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.databaseEnabled=false;settings.cacheMode=WebSettings.LOAD_NO_CACHE;settings.setSupportMultipleWindows(!blockerPopups);settings.javaScriptCanOpenWindowsAutomatically=!blockerPopups;settings.saveFormData=false;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient=object:WebViewClient(){override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{v.loadUrl(r.url.toString());address.setText(r.url.toString());return true};override fun onPageFinished(v:WebView,u:String){address.setText(u)}
-                override fun shouldInterceptRequest(v:WebView,request:WebResourceRequest):WebResourceResponse?{val host=request.url.host?.lowercase()?:return null;val full=request.url.toString().lowercase();val blockedAd=blockerAds&&adHosts.any{host==it||host.endsWith("."+it)};val blockedTracker=blockerTrackers&&trackerHosts.any{host==it||host.endsWith("."+it)};if(blockedAd||blockedTracker)return WebResourceResponse("text/plain","utf-8",null);return null}}
+                override fun shouldInterceptRequest(v:WebView,request:WebResourceRequest):WebResourceResponse?{val host=request.url.host?.lowercase()?:return null;val full=request.url.toString().lowercase();val blockedAd=blockerAds&&adHosts.any{host==it||host.endsWith("."+it)};val blockedTracker=blockerTrackers&&trackerHosts.any{host==it||host.endsWith("."+it)};if(blockedAd||blockedTracker)return WebResourceResponse("text/plain","utf-8",java.io.ByteArrayInputStream(ByteArray(0)));return null}}
             webChromeClient=object:WebChromeClient(){override fun onShowCustomView(view:View,callback:CustomViewCallback){if(customView!=null){callback.onCustomViewHidden();return};customView=view;customCallback=callback;this@MainActivity.window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE);this@MainActivity.setContentView(view)}
-                override fun onHideCustomView(){this@MainActivity.window.decorView.systemUiVisibility=0;customView=null;customCallback?.onCustomViewHidden();customCallback=null;this@MainActivity.setContentView(p)}
+                override fun onHideCustomView(){this@MainActivity.window.decorView.systemUiVisibility=0;customView=null;customCallback?.onCustomViewHidden();customCallback=null;browserPage?.let{this@MainActivity.setContentView(it)}}
                 override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{if(blockerPopups)return false;return false}}
             loadUrl(url)}
-        p.addView(web,LinearLayout.LayoutParams(-1,0,1f));p.addView(txt("Private browsing • Data cleared when you leave",10f,muted).apply{gravity=Gravity.CENTER});setContentView(p)
+        p.addView(web,LinearLayout.LayoutParams(-1,0,1f));p.addView(txt("Private browsing • Data cleared when you leave",10f,muted).apply{gravity=Gravity.CENTER});browserPage=p;setContentView(p)
     }
     private fun clearData(){web?.apply{stopLoading();clearHistory();clearCache(true)};CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData()}
     private fun destroyWeb(){if(customView!=null){customCallback?.onCustomViewHidden();customView=null;customCallback=null};web?.apply{stopLoading();loadUrl("about:blank");clearHistory();clearCache(true);removeAllViews();destroy()};web=null;clearData()}
     override fun onStop(){super.onStop();destroyWeb()}
     override fun onDestroy(){destroyWeb();super.onDestroy()}
-    @Deprecated("Deprecated in Java") override fun onBackPressed(){if(customView!=null){(web?.webChromeClient as? WebChromeClient)?.onHideCustomView()}else if(web?.canGoBack()==true)web?.goBack()else showHome()}
+    @Deprecated("Deprecated in Java") override fun onBackPressed(){if(customView!=null){window.decorView.systemUiVisibility=0;customView=null;customCallback?.onCustomViewHidden();customCallback=null;browserPage?.let{setContentView(it)}}else if(web?.canGoBack()==true)web?.goBack()else showHome()}
 }
