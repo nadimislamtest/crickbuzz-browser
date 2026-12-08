@@ -20,7 +20,8 @@ class MainActivity : Activity() {
     private val favorites= mutableSetOf<String>()
     private var web:WebView?=null
     private var customView:View?=null
-    private var customCallback:WebChromeClient.CustomViewCallback?=null\n    private var browserPage:View?=null
+    private var customCallback:WebChromeClient.CustomViewCallback?=null
+    private var browserPage:View?=null
     private var blockerAds=true; private var blockerTrackers=true; private var blockerPopups=true
     data class Site(val name:String,val url:String,val hint:String="")
     data class Category(val title:String,val icon:String,val subtitle:String,val colors:IntArray,val sites:MutableList<Site>)
