@@ -41,6 +41,8 @@ class ToolsActivity : Activity() {
     private val pickApk = 108
     private val pickFolderTree = 121
     private var currentFolder: DocumentFile? = null
+    private var pendingFileOperation: DocumentFile? = null
+    private var pendingFileMove = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,13 +181,15 @@ class ToolsActivity : Activity() {
     }
 
     private fun documentFileMenu(file: DocumentFile) {
-        val options = if (file.isDirectory) arrayOf("Open folder", "Rename", "Delete") else arrayOf("Open", "Share", "Rename", "Delete")
+        val options = if (file.isDirectory) arrayOf("Open folder", "Rename", "Delete") else arrayOf("Open", "Share", "Rename", "Copy to folder", "Move to folder", "Delete")
         AlertDialog.Builder(this).setTitle(file.name ?: "File").setItems(options) { _, which ->
             when (options[which]) {
                 "Open folder" -> showFolderManager(file)
                 "Open" -> openDocumentFile(file)
                 "Share" -> shareDocumentFile(file)
                 "Rename" -> renameDocumentFile(file)
+                "Copy to folder" -> chooseFileDestination(file, false)
+                "Move to folder" -> chooseFileDestination(file, true)
                 "Delete" -> AlertDialog.Builder(this).setMessage("Delete " + (file.name ?: "this item") + "?")
                     .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
                         val parent = file.parentFile
@@ -195,6 +199,50 @@ class ToolsActivity : Activity() {
                     }.show()
             }
         }.show()
+    }
+
+
+    private fun chooseFileDestination(file: DocumentFile, move: Boolean) {
+        pendingFileOperation = file
+        pendingFileMove = move
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }, 141)
+    }
+
+    private fun copyOrMoveDocumentFile(source: DocumentFile, destination: DocumentFile, move: Boolean) {
+        if (source.isDirectory) {
+            Toast.makeText(this, "Folder copy/move is not supported yet", Toast.LENGTH_LONG).show()
+            return
+        }
+        runTask(if (move) "Moving file…" else "Copying file…") {
+            val originalName = source.name ?: "copied_file"
+            val base = originalName.substringBeforeLast('.', originalName)
+            val extension = originalName.substringAfterLast('.', "")
+            var outputName = originalName
+            var suffix = 1
+            while (destination.findFile(outputName)?.exists() == true) {
+                outputName = if (extension.isBlank()) "$base ($suffix)" else "$base ($suffix).$extension"
+                suffix++
+            }
+            val created = destination.createFile(source.type ?: "application/octet-stream", outputName)
+                ?: throw IllegalStateException("Could not create the destination file")
+            contentResolver.openInputStream(source.uri).use { input ->
+                requireNotNull(input) { "Could not read the source file" }
+                contentResolver.openOutputStream(created.uri, "w").use { output ->
+                    requireNotNull(output) { "Could not write the destination file" }
+                    input.copyTo(output)
+                }
+            }
+            if (move && !source.delete()) {
+                created.delete()
+                throw IllegalStateException("Copied successfully, but the original file could not be removed")
+            }
+            runOnUiThread {
+                Toast.makeText(this, if (move) "File moved" else "File copied", Toast.LENGTH_SHORT).show()
+                currentFolder?.let { showFolderManager(it) }
+            }
+        }
     }
 
     private fun renameDocumentFile(file: DocumentFile) {
@@ -371,6 +419,14 @@ class ToolsActivity : Activity() {
             val folderUri = data.data ?: return
             try { contentResolver.takePersistableUriPermission(folderUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
             batchResizeToFolder(folderUri)
+            return
+        }
+        if (requestCode == 141) {
+            val folderUri = data.data ?: return
+            try { contentResolver.takePersistableUriPermission(folderUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+            val source = pendingFileOperation ?: return
+            val destination = DocumentFile.fromTreeUri(this, folderUri) ?: return
+            copyOrMoveDocumentFile(source, destination, pendingFileMove)
             return
         }
         val uri = data.data ?: return
