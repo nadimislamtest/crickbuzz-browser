@@ -100,6 +100,7 @@ class ToolsActivity : Activity() {
         addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
         addAction(list, "PDF Metadata Cleaner", "Remove common author, title and creator metadata") { pick(134, "application/pdf") }
         addAction(list, "Crop PDF Page Margins", "Trim the visible page area by custom margins") { pick(136, "application/pdf") }
+        addAction(list, "Add Signature / Image to PDF", "Place a signature or image on a selected PDF page") { pick(138, "image/*") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
@@ -388,6 +389,9 @@ class ToolsActivity : Activity() {
             135 -> cleanPdfMetadata(uri)
             136 -> pdfCropDialog(uri)
             137 -> cropPdfPages(uri)
+            138 -> { pendingSignatureImage = uri; pick(139, "application/pdf") }
+            139 -> signaturePlacementDialog(uri)
+            140 -> applySignatureImage(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -420,6 +424,63 @@ class ToolsActivity : Activity() {
 
 
 
+
+
+    private var pendingSignatureImage: Uri? = null
+    private var pendingSignaturePdf: Uri? = null
+    private var signaturePage = 1
+    private var signatureX = 40f
+    private var signatureY = 40f
+    private var signatureWidth = 140f
+    private var signatureHeight = 55f
+
+    private fun signaturePlacementDialog(uri: Uri) {
+        val page = EditText(this).apply { hint = "PDF page number"; setText("1"); inputType = 2 }
+        val x = EditText(this).apply { hint = "X position (pt)"; setText("40"); inputType = 8194 }
+        val y = EditText(this).apply { hint = "Y position (pt)"; setText("40"); inputType = 8194 }
+        val width = EditText(this).apply { hint = "Width (pt)"; setText("140"); inputType = 8194 }
+        val height = EditText(this).apply { hint = "Height (pt)"; setText("55"); inputType = 8194 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(page); addView(x); addView(y); addView(width); addView(height)
+        }
+        AlertDialog.Builder(this).setTitle("Place signature / image").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                signaturePage = (page.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1)
+                signatureX = (x.text.toString().toFloatOrNull() ?: 40f).coerceAtLeast(0f)
+                signatureY = (y.text.toString().toFloatOrNull() ?: 40f).coerceAtLeast(0f)
+                signatureWidth = (width.text.toString().toFloatOrNull() ?: 140f).coerceAtLeast(1f)
+                signatureHeight = (height.text.toString().toFloatOrNull() ?: 55f).coerceAtLeast(1f)
+                pendingSignaturePdf = uri
+                create("application/pdf", "signed-document.pdf", 140)
+            }.show()
+    }
+
+    private fun applySignatureImage(destination: Uri) {
+        val pdfUri = pendingSignaturePdf ?: return
+        val imageUri = pendingSignatureImage ?: return
+        runTask("Adding image to PDF…") {
+            val input = cacheCopy(pdfUri, "pdf")
+            val bitmap = contentResolver.openInputStream(imageUri).use { BitmapFactory.decodeStream(it) }
+                ?: throw IllegalArgumentException("Cannot read signature image")
+            PDDocument.load(input).use { document ->
+                require(signaturePage in 1..document.numberOfPages) { "Page number must be between 1 and " + document.numberOfPages }
+                val page = document.getPage(signaturePage - 1)
+                require(signatureX + signatureWidth <= page.mediaBox.width && signatureY + signatureHeight <= page.mediaBox.height) {
+                    "Image placement is outside the selected PDF page"
+                }
+                val image = LosslessFactory.createFromImage(document, bitmap)
+                PDPageContentStream(document, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+                    stream.drawImage(image, signatureX, signatureY, signatureWidth, signatureHeight)
+                }
+                val output = File(cacheDir, "signed_pdf_" + System.currentTimeMillis() + ".pdf")
+                document.save(output)
+                writeOutput(output, destination)
+            }
+            bitmap.recycle()
+        }
+    }
 
     private var pendingCropPdf: Uri? = null
     private var cropMargins = listOf(0f, 0f, 0f, 0f)
