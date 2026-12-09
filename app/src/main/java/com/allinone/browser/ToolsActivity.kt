@@ -95,6 +95,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
+        addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
         addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
@@ -294,6 +295,7 @@ class ToolsActivity : Activity() {
             116 -> pdfToImageDialog(uri)
             117 -> imageToPdf(uri)
             118 -> exportPdfPageImage(pendingPdfForImage!!, pendingPdfPage, uri)
+            126 -> imageFilterDialog(uri)
             pickImage -> { imageUri = uri; imageDialog(uri) }
             saveImage -> saveResizedImage(pendingBitmap!!, uri, imageFormat, imageQuality)
             pickApk -> inspectApk(uri)
@@ -652,6 +654,56 @@ class ToolsActivity : Activity() {
                 runOnUiThread { Toast.makeText(this, "PNG page exported", Toast.LENGTH_LONG).show() }
             }
         }
+    }
+
+
+    private fun imageFilterDialog(uri: Uri) {
+        val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        val filters = arrayOf("Grayscale", "Sepia", "Vintage", "Warm", "Cool", "Invert", "High contrast")
+        AlertDialog.Builder(this).setTitle("Choose image filter").setItems(filters) { _, choice ->
+            val matrix = android.graphics.ColorMatrix()
+            when (choice) {
+                0 -> matrix.setSaturation(0f)
+                1 -> matrix.set(floatArrayOf(
+                    0.393f, 0.769f, 0.189f, 0f, 0f,
+                    0.349f, 0.686f, 0.168f, 0f, 0f,
+                    0.272f, 0.534f, 0.131f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                2 -> matrix.set(floatArrayOf(
+                    1.1f, 0f, 0f, 0f, 8f, 0f, 1.0f, 0f, 0f, 3f,
+                    0f, 0f, 0.85f, 0f, 0f, 0f, 0f, 0f, 1f, 0f
+                ))
+                3 -> matrix.set(floatArrayOf(
+                    1.08f, 0f, 0f, 0f, 12f, 0f, 1.0f, 0f, 0f, 2f,
+                    0f, 0f, 0.88f, 0f, 0f, 0f, 0f, 0f, 1f, 0f
+                ))
+                4 -> matrix.set(floatArrayOf(
+                    0.92f, 0f, 0f, 0f, 0f, 0f, 1.0f, 0f, 0f, 0f,
+                    0f, 0f, 1.12f, 0f, 8f, 0f, 0f, 0f, 1f, 0f
+                ))
+                5 -> matrix.set(floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f
+                ))
+                else -> matrix.set(floatArrayOf(
+                    1.35f, 0f, 0f, 0f, -35f, 0f, 1.35f, 0f, 0f, -35f,
+                    0f, 0f, 1.35f, 0f, -35f, 0f, 0f, 0f, 1f, 0f
+                ))
+            }
+            val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(output)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+            }
+            canvas.drawBitmap(source, 0f, 0f, paint)
+            pendingBitmap?.takeIf { it !== source }?.recycle()
+            pendingBitmap = output
+            imageFormat = "jpg"
+            imageQuality = 90
+            create("image/jpeg", "filtered-image.jpg", saveImage)
+        }.show()
     }
 
     private var pendingBitmap: Bitmap? = null
