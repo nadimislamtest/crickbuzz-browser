@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.allinone.browser"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 35
         versionCode = 7
         versionName = "3.5"
@@ -18,7 +18,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -29,6 +28,4 @@ android {
 dependencies {
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
