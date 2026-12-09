@@ -116,7 +116,7 @@ class ToolsActivity : Activity() {
 
     private fun importBookmarks(uri: Uri) {
         try {
-            val raw = contentResolver.openInputStream(uri).bufferedReader().use { it.readText() }
+            val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: throw IllegalStateException("Cannot read bookmark backup")
             val root = JSONObject(raw)
             require(root.optString("format") == "all-in-one-bookmarks") { "Unsupported bookmark backup file" }
             val incoming = root.getJSONArray("favorites")
