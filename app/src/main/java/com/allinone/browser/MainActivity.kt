@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         row("🖼 Image Tools","Resize and compress JPG, PNG and WebP offline"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("📁 File Manager","Browse files using Android's secure document picker"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("⬇ Downloads & APK Manager","Inspect APKs and manage selected files"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
-        row("📦 Virtual Apps","Import and run supported APKs inside All in One (experimental)"){startActivity(android.content.Intent(this,VirtualAppsActivity::class.java))};row("🛡 Ad Blocker: ${if(blockerAds)"ON" else "OFF"}","Block common advertising domains"){blockerAds=!blockerAds;prefs.edit().putBoolean("ads",blockerAds).apply();showMore()};row("◈ Tracker Blocker: ${if(blockerTrackers)"ON" else "OFF"}","Block common analytics and tracking domains"){blockerTrackers=!blockerTrackers;prefs.edit().putBoolean("trackers",blockerTrackers).apply();showMore()};row("▣ Popup Blocker: ${if(blockerPopups)"ON" else "OFF"}","Prevent pop-up windows and new-window scripts"){blockerPopups=!blockerPopups;prefs.edit().putBoolean("popups",blockerPopups).apply();showMore()};row("Clear browsing data","Clear cookies, cache, history and website storage"){clearData();Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show()};row("About All in One","Lightweight entertainment browser"){AlertDialog.Builder(this).setMessage("All in One • Browse, Watch, Play and Enjoy.").setPositiveButton("OK",null).show()}
+        row("📦 Virtual Apps","Import and run supported APKs inside All in One (experimental)"){startActivity(android.content.Intent(this,VirtualAppsActivity::class.java))};row("🛡 Ad Blocker: ${if(blockerAds)"ON" else "OFF"}","Block common advertising domains"){blockerAds=!blockerAds;prefs.edit().putBoolean("ads",blockerAds).apply();showMore()};row("◈ Tracker Blocker: ${if(blockerTrackers)"ON" else "OFF"}","Block common analytics and tracking domains"){blockerTrackers=!blockerTrackers;prefs.edit().putBoolean("trackers",blockerTrackers).apply();showMore()};row("▣ Popup Blocker: ${if(blockerPopups)"ON" else "OFF"}","Prevent pop-up windows and new-window scripts"){blockerPopups=!blockerPopups;prefs.edit().putBoolean("popups",blockerPopups).apply();showMore()};row("🕘 Browsing History","View recently visited pages saved on this device"){showHistory()};row("Clear browsing data","Clear cookies, cache, saved history and website storage"){clearData();Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show()};row("About All in One","Lightweight entertainment browser"){AlertDialog.Builder(this).setMessage("All in One • Browse, Watch, Play and Enjoy.").setPositiveButton("OK",null).show()}
         sc.addView(list);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("More"));setContentView(p)}
     private fun chooseAccentDialog(){
         val names=arrayOf("Purple Dream","Ocean Blue","Emerald Green","Sunset Orange","Rose Pink")
@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         if(newTabRequested||activeTabIndex<0){browserTabs.add(url);activeTabIndex=browserTabs.lastIndex;newTabRequested=false}
         else if(!switchingTab)browserTabs[activeTabIndex]=url
         web?.apply{stopLoading();removeAllViews();destroy()};web=null
-        val p=base(9);val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL};listOf("‹","⌂","↻","×").forEachIndexed{idx,ic->val v=txt(ic,22f,white,true).apply{gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF1D2853.toInt(),0xFF151A35.toInt()),14);setPadding(d(12),d(8),d(12),d(8));setOnClickListener{when(idx){0->if(web?.canGoBack()==true)web?.goBack()else showHome();1->showHome();2->web?.reload();3->showHome()}}};bar.addView(v,LinearLayout.LayoutParams(0,d(42),1f).apply{setMargins(d(2),0,d(2),0)}) };p.addView(bar)
+        val p=base(9);val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL};listOf("‹","⌂","↻","☆","×").forEachIndexed{idx,ic->val v=txt(ic,22f,white,true).apply{gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF1D2853.toInt(),0xFF151A35.toInt()),14);setPadding(d(12),d(8),d(12),d(8));setOnClickListener{when(idx){0->if(web?.canGoBack()==true)web?.goBack()else showHome();1->showHome();2->web?.reload();3->bookmarkCurrentPage();4->showHome()}}};bar.addView(v,LinearLayout.LayoutParams(0,d(42),1f).apply{setMargins(d(2),0,d(2),0)}) };p.addView(bar)
         val tabControls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         tabControls.addView(action("＋ New Tab"){newTabRequested=true;openUrl("https://www.google.com")},LinearLayout.LayoutParams(0,d(38),1f).apply{setMargins(d(2),d(4),d(2),d(4))})
         tabControls.addView(action("Tabs " + (activeTabIndex+1) + "/" + browserTabs.size){showTabManager()},LinearLayout.LayoutParams(0,d(38),1f).apply{setMargins(d(2),d(4),d(2),d(4))})
@@ -139,13 +139,57 @@ class MainActivity : Activity() {
         p.addView(tabControls)
         val address=EditText(this).apply{setText(url);setTextColor(white);textSize=13f;setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_GO;setBackground(shape(intArrayOf(0xFF1D254A.toInt(),0xFF121A35.toInt()),18));setPadding(d(13),d(7),d(13),d(7));setOnEditorActionListener{_,_,_->web?.loadUrl(normalize(text.toString()));true}};p.addView(address,LinearLayout.LayoutParams(-1,d(46)).apply{topMargin=d(7)})
         web=WebView(this).apply{setBackgroundColor(bg);setDownloadListener{downloadUrl,userAgent,contentDisposition,mimeType,_->try{val request=DownloadManager.Request(android.net.Uri.parse(downloadUrl));request.setTitle(android.webkit.URLUtil.guessFileName(downloadUrl,contentDisposition,mimeType));request.setDescription("Downloading with All in One");request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);request.setDestinationInExternalFilesDir(this@MainActivity,android.os.Environment.DIRECTORY_DOWNLOADS,android.webkit.URLUtil.guessFileName(downloadUrl,contentDisposition,mimeType));if(!userAgent.isNullOrBlank())request.addRequestHeader("User-Agent",userAgent);val manager=getSystemService(DOWNLOAD_SERVICE) as DownloadManager;manager.enqueue(request);Toast.makeText(this@MainActivity,"Download started",Toast.LENGTH_SHORT).show()}catch(e:Exception){Toast.makeText(this@MainActivity,"Download failed: ${e.message}",Toast.LENGTH_LONG).show()}};settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.databaseEnabled=false;settings.cacheMode=WebSettings.LOAD_NO_CACHE;settings.setSupportMultipleWindows(!blockerPopups);settings.javaScriptCanOpenWindowsAutomatically=!blockerPopups;settings.saveFormData=false;settings.allowFileAccess=false;settings.allowContentAccess=false;settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webViewClient=object:WebViewClient(){override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{v.loadUrl(r.url.toString());address.setText(r.url.toString());return true};override fun onPageFinished(v:WebView,u:String){address.setText(u);if(activeTabIndex in browserTabs.indices)browserTabs[activeTabIndex]=u}
+            webViewClient=object:WebViewClient(){override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{v.loadUrl(r.url.toString());address.setText(r.url.toString());return true};override fun onPageFinished(v:WebView,u:String){address.setText(u);if(activeTabIndex in browserTabs.indices)browserTabs[activeTabIndex]=u;recordHistory(u,v.title ?: "")}
                 override fun shouldInterceptRequest(v:WebView,request:WebResourceRequest):WebResourceResponse?{val host=request.url.host?.lowercase()?:return null;val full=request.url.toString().lowercase();val blockedAd=blockerAds&&adHosts.any{host==it||host.endsWith("."+it)};val blockedTracker=blockerTrackers&&trackerHosts.any{host==it||host.endsWith("."+it)};if(blockedAd||blockedTracker)return WebResourceResponse("text/plain","utf-8",java.io.ByteArrayInputStream(ByteArray(0)));return null}}
             webChromeClient=object:WebChromeClient(){override fun onShowCustomView(view:View,callback:CustomViewCallback){if(customView!=null){callback.onCustomViewHidden();return};customView=view;customCallback=callback;this@MainActivity.window.decorView.systemUiVisibility=(View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE);this@MainActivity.setContentView(view)}
                 override fun onHideCustomView(){this@MainActivity.window.decorView.systemUiVisibility=0;customView=null;customCallback?.onCustomViewHidden();customCallback=null;browserPage?.let{this@MainActivity.setContentView(it)}}
                 override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?):Boolean{if(blockerPopups)return false;return false}}
             loadUrl(url)}
-        p.addView(web,LinearLayout.LayoutParams(-1,0,1f));p.addView(txt("Private browsing • Data cleared when you leave",10f,muted).apply{gravity=Gravity.CENTER});browserPage=p;setContentView(p)
+        p.addView(web,LinearLayout.LayoutParams(-1,0,1f));p.addView(txt("Site cookies & storage clear on exit • History saved locally",10f,muted).apply{gravity=Gravity.CENTER});browserPage=p;setContentView(p)
+    }
+
+    private fun recordHistory(url:String,title:String){
+        if(!url.startsWith("http://")&&!url.startsWith("https://"))return
+        try{
+            val old=JSONArray(prefs.getString("history","[]"))
+            val next=JSONArray()
+            next.put(JSONObject().put("url",url).put("title",title).put("time",System.currentTimeMillis()))
+            for(i in 0 until old.length()){
+                val item=old.optJSONObject(i)?:continue
+                if(item.optString("url")!=url&&next.length()<300)next.put(item)
+            }
+            prefs.edit().putString("history",next.toString()).apply()
+        }catch(_:Exception){}
+    }
+    private fun bookmarkCurrentPage(){
+        val url=web?.url?:return
+        if(!url.startsWith("http"))return
+        favorites.add(url);saveFavorites()
+        Toast.makeText(this,"Added to Favorites",Toast.LENGTH_SHORT).show()
+    }
+    private fun showHistory(){
+        val page=base();page.addView(top("Browsing History"){showMore()})
+        val sc=ScrollView(this);val items=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        val history=try{JSONArray(prefs.getString("history","[]"))}catch(_:Exception){JSONArray()}
+        if(history.length()==0)items.addView(txt("No browsing history yet",13f,muted))
+        for(i in 0 until history.length()){
+            val item=history.optJSONObject(i)?:continue
+            val url=item.optString("url");val title=item.optString("title").ifBlank{url}
+            val row=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;setPadding(d(13),d(12),d(13),d(12))
+                background=shape(intArrayOf(0xFF1C2853.toInt(),0xFF11182F.toInt()),16)
+                addView(txt(title,14f,white,true));addView(txt(url,10f,muted))
+                setOnClickListener{openUrl(url)}
+                setOnLongClickListener{AlertDialog.Builder(this@MainActivity).setItems(arrayOf("Open","Add to Favorites","Remove from history")){_,choice->when(choice){0->openUrl(url);1->{favorites.add(url);saveFavorites()};2->{removeHistory(url);showHistory()}}}.show();true}
+            }
+            items.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(8)})
+        }
+        sc.addView(items);page.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
+        page.addView(action("Clear History"){prefs.edit().remove("history").apply();showHistory()})
+        setContentView(page)
+    }
+    private fun removeHistory(url:String){
+        try{val old=JSONArray(prefs.getString("history","[]"));val next=JSONArray();for(i in 0 until old.length()){val item=old.optJSONObject(i)?:continue;if(item.optString("url")!=url)next.put(item)};prefs.edit().putString("history",next.toString()).apply()}catch(_:Exception){}
     }
     private fun showTabManager(){
         if(browserTabs.isEmpty())return
@@ -160,8 +204,9 @@ class MainActivity : Activity() {
         if(browserTabs.isEmpty()){activeTabIndex=-1;newTabRequested=false;showHome()}
         else{activeTabIndex=activeTabIndex.coerceAtMost(browserTabs.lastIndex);switchingTab=true;openUrl(browserTabs[activeTabIndex]);switchingTab=false}
     }
-    private fun clearData(){web?.apply{stopLoading();clearHistory();clearCache(true)};CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData()}
-    private fun destroyWeb(){if(customView!=null){customCallback?.onCustomViewHidden();customView=null;customCallback=null};web?.apply{stopLoading();loadUrl("about:blank");clearHistory();clearCache(true);removeAllViews();destroy()};web=null;clearData()}
+    private fun clearSiteData(){web?.apply{stopLoading();clearHistory();clearCache(true)};CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData()}
+    private fun clearData(){clearSiteData();prefs.edit().remove("history").apply()}
+    private fun destroyWeb(){if(customView!=null){customCallback?.onCustomViewHidden();customView=null;customCallback=null};web?.apply{stopLoading();loadUrl("about:blank");clearHistory();clearCache(true);removeAllViews();destroy()};web=null;clearSiteData()}
     override fun onResume(){super.onResume();if(web==null&&activeTabIndex in browserTabs.indices&&!isFinishing){switchingTab=true;openUrl(browserTabs[activeTabIndex]);switchingTab=false}}
     override fun onStop(){super.onStop();destroyWeb()}
     override fun onDestroy(){destroyWeb();super.onDestroy()}
