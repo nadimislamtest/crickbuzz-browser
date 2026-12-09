@@ -144,18 +144,18 @@ class ToolsActivity : Activity() {
                 fun pdfTile(icon: String, title: String, description: String, action: () -> Unit) {
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(dp(14), dp(14), dp(12), dp(13))
+                        setPadding(dp(9), dp(7), dp(8), dp(7))
                         background = android.graphics.drawable.GradientDrawable(
                             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                             intArrayOf(0xFF25366B.toInt(), 0xFF141B38.toInt())
                         ).apply { cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0x554F69C8) }
-                        addView(label(icon, 25f, 0xFFB7C5FF.toInt(), true))
-                        addView(label(title, 14f, -1, true).apply { setPadding(0, dp(8), 0, dp(4)) })
-                        addView(label(description, 10f, 0xFFA9B4DC.toInt()))
+                        addView(label(icon, 19f, 0xFFB7C5FF.toInt(), true))
+                        addView(label(title, 12f, -1, true).apply { setPadding(0, dp(3), 0, dp(1)) })
+                        addView(label(description, 9f, 0xFFA9B4DC.toInt()))
                         setOnClickListener { action() }
                     }
                     tiles.addView(tile, GridLayout.LayoutParams().apply {
-                        width = 0; height = dp(126)
+                        width = 0; height = dp(82)
                         columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                         setMargins(dp(4), dp(5), dp(4), dp(5))
                     })
@@ -175,13 +175,34 @@ class ToolsActivity : Activity() {
                 list.addView(tiles)
             }
             "Image Tools" -> {
-                addAction(list, "Resize & Compress Image", "Save as JPG, PNG or WebP") { pick(pickImage, "image/*") }
-                addAction(list, "Image Filters", "Grayscale, sepia, vintage, warm, cool and contrast") { pick(126, "image/*") }
-                addAction(list, "Image Adjustments", "Tune brightness, contrast and saturation") { pick(144, "image/*") }
-                addAction(list, "Remove Image Metadata", "Re-encode without EXIF metadata") { pick(145, "image/*") }
-                addAction(list, "Image Border / Background", "Add a custom border or transparent background") { pick(146, "image/*") }
-                addAction(list, "Custom Image Crop", "Crop any rectangular pixel area") { pick(129, "image/*") }
-                addAction(list, "Batch Image Resize", "Resize multiple images into a folder") { pick(127, "image/*") }
+                val tiles = GridLayout(this).apply { columnCount = 2 }
+                fun imageTile(icon: String, title: String, description: String, action: () -> Unit) {
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(11), dp(10), dp(9), dp(9))
+                        background = android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(0xFF25366B.toInt(), 0xFF141B38.toInt())
+                        ).apply { cornerRadius = dp(17).toFloat(); setStroke(dp(1), 0x554F69C8) }
+                        addView(label(icon, 21f, 0xFFB7C5FF.toInt(), true))
+                        addView(label(title, 12f, -1, true).apply { setPadding(0, dp(4), 0, dp(2)) })
+                        addView(label(description, 9f, 0xFFA9B4DC.toInt()))
+                        setOnClickListener { action() }
+                    }
+                    tiles.addView(tile, GridLayout.LayoutParams().apply {
+                        width = 0; height = dp(92)
+                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    })
+                }
+                imageTile("↔", "Resize & Compress", "JPG, PNG, WebP") { pick(pickImage, "image/*") }
+                imageTile("◐", "Image Filters", "Vintage, warm, cool") { pick(126, "image/*") }
+                imageTile("☼", "Adjustments", "Brightness, contrast") { pick(144, "image/*") }
+                imageTile("◈", "Remove Metadata", "Strip EXIF data") { pick(145, "image/*") }
+                imageTile("▣", "Border / Background", "Solid or transparent") { pick(146, "image/*") }
+                imageTile("✂", "Custom Crop", "Crop by pixel area") { pick(129, "image/*") }
+                imageTile("▧", "Batch Resize", "Process multiple images") { pick(127, "image/*") }
+                list.addView(tiles)
             }
             "APK Manager" -> addAction(list, "Inspect / Install APK", "View package details and open Android installer") { pick(pickApk, "application/vnd.android.package-archive") }
             "Downloads & Backup" -> {
