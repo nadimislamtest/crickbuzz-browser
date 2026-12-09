@@ -11,8 +11,8 @@ android {
         applicationId = "com.allinone.browser"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "3.1"
+        versionCode = 5
+        versionName = "3.3"
     }
 
     compileOptions {
