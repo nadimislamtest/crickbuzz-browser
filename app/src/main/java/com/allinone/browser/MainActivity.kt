@@ -57,13 +57,15 @@ class MainActivity : Activity() {
         defaultData()
         try{val a=JSONArray(prefs.getString("custom_categories","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val ss=mutableListOf<Site>();val sa=o.getJSONArray("sites");for(j in 0 until sa.length()){val s=sa.getJSONObject(j);ss.add(Site(s.getString("name"),s.getString("url"),s.optString("hint",""))) };cats.add(Category(o.getString("title"),o.optString("icon","🌟"),o.optString("subtitle","Custom sites"),intArrayOf(0xFF5726B8.toInt(),0xFF173B80.toInt()),ss))}}catch(_:Exception){}
         try{val a=JSONArray(prefs.getString("favorites","[]"));for(i in 0 until a.length())favorites.add(a.getString(i))}catch(_:Exception){}
+        try{val a=JSONArray(prefs.getString("browser_tabs","[]"));for(i in 0 until a.length()){val u=a.optString(i);if(u.startsWith("http"))browserTabs.add(u)};activeTabIndex=prefs.getInt("active_tab",browserTabs.lastIndex).coerceIn(-1,browserTabs.lastIndex)}catch(_:Exception){browserTabs.clear();activeTabIndex=-1}
         blockerAds=prefs.getBoolean("ads",true);blockerTrackers=prefs.getBoolean("trackers",true);blockerPopups=prefs.getBoolean("popups",true);accentIndex=prefs.getInt("accent_index",0).coerceIn(0,accentPalettes.lastIndex)
     }
     private fun saveCustom(){val a=JSONArray();cats.drop(6).forEach{c->val o=JSONObject().put("title",c.title).put("icon",c.icon).put("subtitle",c.subtitle);val ss=JSONArray();c.sites.forEach{s->ss.put(JSONObject().put("name",s.name).put("url",s.url).put("hint",s.hint))};o.put("sites",ss);a.put(o)};prefs.edit().putString("custom_categories",a.toString()).apply()}
     private fun saveFavorites(){val a=JSONArray();favorites.forEach{a.put(it)};prefs.edit().putString("favorites",a.toString()).apply()}
+    private fun saveTabs(){val a=JSONArray();browserTabs.forEach{a.put(it)};prefs.edit().putString("browser_tabs",a.toString()).putInt("active_tab",activeTabIndex).apply()}
     private fun nav(selected:String)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF11142D.toInt(),0xFF080B1D.toInt()),24,0xFF352080.toInt());listOf("⌂" to "Home","▦" to "Categories","☆" to "Favorites","☰" to "More").forEach{(ic,n)->val c=if(n==selected)0xFFD04BFF.toInt() else muted;val item=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(0,d(7),0,d(7));addView(txt(ic,22f,c,true).apply{gravity=Gravity.CENTER});addView(txt(n,10f,c,true).apply{gravity=Gravity.CENTER});setOnClickListener{when(n){"Home"->showHome();"Categories"->showCategories();"Favorites"->showFavorites();else->showMore()}}};addView(item,LinearLayout.LayoutParams(0,d(60),1f))}}
     private fun top(title:String,back:()->Unit)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(txt("‹",34f).apply{setPadding(0,0,d(15),0);setOnClickListener{back()}});addView(txt(title,20f,white,true),LinearLayout.LayoutParams(0,d(52),1f));addView(txt("⌕",25f).apply{setOnClickListener{showSearch()}})}
-    private fun showHome(){destroyWeb();if(browserTabs.isNotEmpty())newTabRequested=true;val p=base();val sc=ScrollView(this);val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    private fun showHome(){destroyWeb();val p=base();val sc=ScrollView(this);val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         val h=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,d(5),0,d(14))};h.addView(txt("▶",37f,0xFF36B9FF.toInt(),true).apply{setPadding(0,0,d(10),0)})
         val brand=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(txt("ALL IN ONE",25f,white,true));addView(txt("Browse  •  Watch  •  Play  •  Enjoy",12f,muted))};h.addView(brand,LinearLayout.LayoutParams(0,-2,1f));h.addView(txt("⚙",24f).apply{gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF182B55.toInt(),0xFF24154E.toInt()),28);setPadding(d(13),d(9),d(13),d(9));setOnClickListener{showMore()}});b.addView(h)
         val sr=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=shape(intArrayOf(0xFF1C254A.toInt(),0xFF151A36.toInt()),25,0xFF343C79.toInt());setPadding(d(14),0,d(10),0)};sr.addView(txt("⌕",28f,0xFFB7C5FF.toInt()))
@@ -130,6 +132,7 @@ class MainActivity : Activity() {
     private fun openUrl(raw:String){val url=normalize(raw);if(url=="https://www.google.com/search?q=")return
         if(newTabRequested||activeTabIndex<0){browserTabs.add(url);activeTabIndex=browserTabs.lastIndex;newTabRequested=false}
         else if(!switchingTab)browserTabs[activeTabIndex]=url
+        saveTabs()
         web?.apply{stopLoading();removeAllViews();destroy()};web=null
         val p=base(9);val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL};listOf("‹","⌂","↻","☆","×").forEachIndexed{idx,ic->val v=txt(ic,22f,white,true).apply{gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF1D2853.toInt(),0xFF151A35.toInt()),14);setPadding(d(12),d(8),d(12),d(8));setOnClickListener{when(idx){0->if(web?.canGoBack()==true)web?.goBack()else showHome();1->showHome();2->web?.reload();3->bookmarkCurrentPage();4->showHome()}}};bar.addView(v,LinearLayout.LayoutParams(0,d(42),1f).apply{setMargins(d(2),0,d(2),0)}) };p.addView(bar)
         val tabControls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
@@ -195,12 +198,14 @@ class MainActivity : Activity() {
         if(browserTabs.isEmpty())return
         val labels=browserTabs.mapIndexed{index,url->(index+1).toString()+". "+url.take(52)}
         AlertDialog.Builder(this).setTitle("Open Tab ("+browserTabs.size+")")
-            .setItems(labels.toTypedArray()){_,index->if(index in browserTabs.indices){activeTabIndex=index;switchingTab=true;openUrl(browserTabs[index]);switchingTab=false}}
+            .setItems(labels.toTypedArray()){_,index->if(index in browserTabs.indices){activeTabIndex=index;saveTabs();switchingTab=true;openUrl(browserTabs[index]);switchingTab=false}}
             .setNegativeButton("Close",null).show()
     }
     private fun closeCurrentTab(){
         if(activeTabIndex !in browserTabs.indices){showHome();return}
         browserTabs.removeAt(activeTabIndex)
+        activeTabIndex=activeTabIndex.coerceAtMost(browserTabs.lastIndex)
+        saveTabs()
         if(browserTabs.isEmpty()){activeTabIndex=-1;newTabRequested=false;showHome()}
         else{activeTabIndex=activeTabIndex.coerceAtMost(browserTabs.lastIndex);switchingTab=true;openUrl(browserTabs[activeTabIndex]);switchingTab=false}
     }
@@ -208,7 +213,7 @@ class MainActivity : Activity() {
     private fun clearData(){clearSiteData();prefs.edit().remove("history").apply()}
     private fun destroyWeb(){if(customView!=null){customCallback?.onCustomViewHidden();customView=null;customCallback=null};web?.apply{stopLoading();loadUrl("about:blank");clearHistory();clearCache(true);removeAllViews();destroy()};web=null;clearSiteData()}
     override fun onResume(){super.onResume();if(web==null&&activeTabIndex in browserTabs.indices&&!isFinishing){switchingTab=true;openUrl(browserTabs[activeTabIndex]);switchingTab=false}}
-    override fun onStop(){super.onStop();destroyWeb()}
+    override fun onStop(){saveTabs();super.onStop();destroyWeb()}
     override fun onDestroy(){destroyWeb();super.onDestroy()}
     @Deprecated("Deprecated in Java") override fun onBackPressed(){if(customView!=null){window.decorView.systemUiVisibility=0;customView=null;customCallback?.onCustomViewHidden();customCallback=null;browserPage?.let{setContentView(it)}}else if(web?.canGoBack()==true)web?.goBack()else showHome()}
 }
