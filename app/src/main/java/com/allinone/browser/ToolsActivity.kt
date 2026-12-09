@@ -19,6 +19,8 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.File
 import java.io.FileOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 class ToolsActivity : Activity() {
     private val bg = 0xFF07091B.toInt()
@@ -90,13 +92,53 @@ class ToolsActivity : Activity() {
         addAction(list, "File Manager", "Browse and select files using Android's secure file picker") { pick(109, "*/*") }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
         addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
-        addAction(list, "Bookmarks", "Your browser favorites are available from the main navigation") {
-            Toast.makeText(this, "Open Favorites from the main screen", Toast.LENGTH_SHORT).show()
-        }
+        addAction(list, "Export Bookmarks", "Save your Favorites as a portable JSON backup") { create("application/json", "all-in-one-bookmarks.json", 119) }
+        addAction(list, "Import Bookmarks", "Restore Favorites from an All in One JSON backup") { pick(120, "application/json") }
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
     }
+    private fun exportBookmarks(uri: Uri) {
+        try {
+            val favorites = getSharedPreferences("all_in_one", MODE_PRIVATE)
+                .getString("favorites", "[]") ?: "[]"
+            val payload = JSONObject().put("format", "all-in-one-bookmarks")
+                .put("version", 1).put("favorites", JSONArray(favorites)).toString(2)
+            contentResolver.openOutputStream(uri, "w").use { stream ->
+                stream?.write(payload.toByteArray(Charsets.UTF_8))
+                    ?: throw IllegalStateException("Cannot create backup file")
+            }
+            Toast.makeText(this, "Bookmarks exported", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "Export failed", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun importBookmarks(uri: Uri) {
+        try {
+            val raw = contentResolver.openInputStream(uri).bufferedReader().use { it.readText() }
+            val root = JSONObject(raw)
+            require(root.optString("format") == "all-in-one-bookmarks") { "Unsupported bookmark backup file" }
+            val incoming = root.getJSONArray("favorites")
+            val prefs = getSharedPreferences("all_in_one", MODE_PRIVATE)
+            val merged = JSONArray(prefs.getString("favorites", "[]") ?: "[]")
+            val urls = linkedSetOf<String>()
+            for (i in 0 until merged.length()) urls.add(merged.optString(i))
+            var added = 0
+            for (i in 0 until incoming.length()) {
+                val url = incoming.optString(i).trim()
+                if ((url.startsWith("https://") || url.startsWith("http://")) && urls.add(url)) {
+                    merged.put(url)
+                    added++
+                }
+            }
+            prefs.edit().putString("favorites", merged.toString()).apply()
+            Toast.makeText(this, "Imported $added new bookmark(s)", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "Import failed", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun pick(code: Int, type: String) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -128,6 +170,8 @@ class ToolsActivity : Activity() {
             pickApk -> inspectApk(uri)
             109 -> showSelectedFile(uri)
             110 -> showSelectedFile(uri)
+            119 -> exportBookmarks(uri)
+            120 -> importBookmarks(uri)
         }
     }
     private var pendingSecond: Uri? = null
