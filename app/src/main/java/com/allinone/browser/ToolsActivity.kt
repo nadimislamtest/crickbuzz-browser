@@ -13,6 +13,10 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.File
 import java.io.FileOutputStream
 
@@ -78,7 +82,9 @@ class ToolsActivity : Activity() {
         val page = root("Tools & Files")
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        addAction(list, "Merge PDF", "Combine two or more PDF files offline") { pick(pickFirst, "application/pdf") }
+        addAction(list, "Merge PDF", "Combine two PDF files offline") { pick(pickFirst, "application/pdf") }
+        addAction(list, "Image to PDF", "Create a PDF from a selected image offline") { pick(115, "image/*") }
+        addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "File Manager", "Browse and select files using Android's secure file picker") { pick(109, "*/*") }
@@ -113,6 +119,10 @@ class ToolsActivity : Activity() {
             112 -> pdfPageOperation(uri, true)
             113 -> imageTransformDialog(uri)
             114 -> performPdfPageOperation(uri)
+            115 -> create("application/pdf", "image-document.pdf", 117).also { pendingImageForPdf = uri }
+            116 -> pdfToImageDialog(uri)
+            117 -> imageToPdf(uri)
+            118 -> exportPdfPageImage(pendingPdfForImage!!, pendingPdfPage, uri)
             pickImage -> { imageUri = uri; imageDialog(uri) }
             saveImage -> saveResizedImage(pendingBitmap!!, uri, imageFormat, imageQuality)
             pickApk -> inspectApk(uri)
@@ -275,6 +285,51 @@ class ToolsActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Downloads").setItems(items.toTypedArray()) { _, index ->
             Toast.makeText(this, items[index], Toast.LENGTH_SHORT).show()
         }.setPositiveButton("Close", null).show()
+    }
+
+    private var pendingImageForPdf: Uri? = null
+    private var pendingPdfForImage: Uri? = null
+    private var pendingPdfPage = 1
+
+    private fun imageToPdf(destination: Uri) {
+        val sourceUri = pendingImageForPdf ?: return
+        runTask("Creating PDF…") {
+            val bitmap = contentResolver.openInputStream(sourceUri).use { BitmapFactory.decodeStream(it) }
+                ?: throw IllegalArgumentException("Unable to decode image")
+            val document = PDDocument()
+            val page = PDPage(com.tom_roush.pdfbox.pdmodel.common.PDRectangle(bitmap.width.toFloat(), bitmap.height.toFloat()))
+            document.addPage(page)
+            val image = LosslessFactory.createFromImage(document, bitmap)
+            PDPageContentStream(document, page).use { stream -> stream.drawImage(image, 0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat()) }
+            val output = File(cacheDir, "image_pdf_${System.currentTimeMillis()}.pdf")
+            document.save(output); document.close(); bitmap.recycle()
+            writeOutput(output, destination)
+        }
+    }
+
+    private fun pdfToImageDialog(uri: Uri) {
+        val pageInput = EditText(this).apply { hint = "Page number (1)"; inputType = 2; setText("1") }
+        AlertDialog.Builder(this).setTitle("Export PDF page as PNG").setMessage("Enter page number")
+            .setView(pageInput).setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                pendingPdfForImage = uri
+                pendingPdfPage = pageInput.text.toString().toIntOrNull() ?: 1
+                create("image/png", "pdf-page.png", 118)
+            }.show()
+    }
+
+    private fun exportPdfPageImage(source: Uri, pageNumber: Int, destination: Uri) {
+        runTask("Rendering PDF page…") {
+            val input = cacheCopy(source, "pdf")
+            PDDocument.load(input).use { doc ->
+                require(pageNumber in 1..doc.numberOfPages) { "Page number must be 1–${doc.numberOfPages}" }
+                val bitmap = PDFRenderer(doc).renderImageWithDPI(pageNumber - 1, 120f)
+                contentResolver.openOutputStream(destination, "w").use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out!!)
+                }
+                bitmap.recycle()
+                runOnUiThread { Toast.makeText(this, "PNG page exported", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private var pendingBitmap: Bitmap? = null
