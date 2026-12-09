@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         b.addView(quickTools)
         val browserTile=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(d(16),d(13),d(14),d(13))
-            background=shape(intArrayOf(0xFF263B79.toInt(),0xFF172044.toInt()),20,0x885D7DFF)
+            background=shape(intArrayOf(0xFF263B79.toInt(),0xFF172044.toInt()),20,0x885D7DFF.toInt())
             addView(txt("🌐",30f),LinearLayout.LayoutParams(d(48),-2))
             val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(txt("Open Browser",16f,white,true));addView(txt("Fast private browsing • Search or enter a website",11f,muted))}
             addView(details,LinearLayout.LayoutParams(0,-2,1f));addView(txt("›",26f,0xFF8CB8FF.toInt()))
