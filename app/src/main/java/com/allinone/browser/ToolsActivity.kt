@@ -108,6 +108,8 @@ class ToolsActivity : Activity() {
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Image Adjustments", "Tune brightness, contrast and saturation") { pick(144, "image/*") }
+        addAction(list, "Remove Image Metadata", "Re-encode an image without retaining EXIF metadata") { pick(145, "image/*") }
+        addAction(list, "Image Border / Background", "Add a custom-width border with a solid or transparent background") { pick(146, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
         addAction(list, "Batch Image Resize", "Resize and compress multiple images into a selected folder") { pick(127, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
@@ -494,6 +496,8 @@ class ToolsActivity : Activity() {
             142 -> pdfMarkupDialog(uri)
             143 -> applyPdfMarkup(uri)
             144 -> imageAdjustDialog(uri)
+            145 -> stripImageMetadata(uri)
+            146 -> imageBorderDialog(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -1313,6 +1317,57 @@ class ToolsActivity : Activity() {
                 create("image/jpeg", "adjusted-image.jpg", saveImage)
             }.create()
         dialog.setOnDismissListener { if (pendingBitmap !== source) source.recycle() }
+        dialog.show()
+    }
+
+
+    private fun stripImageMetadata(uri: Uri) {
+        val bitmap = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        pendingBitmap?.recycle()
+        pendingBitmap = bitmap
+        imageFormat = "jpg"
+        imageQuality = 92
+        targetSizeKb = 0
+        create("image/jpeg", "metadata-free-image.jpg", saveImage)
+    }
+
+    private fun imageBorderDialog(uri: Uri) {
+        val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        val width = EditText(this).apply { hint = "Border width (px)"; setText("24"); inputType = 2 }
+        val color = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("White", "Black", "Purple", "Transparent"))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(width); addView(color)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Image Border / Background").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Create") { _, _ ->
+                val border = (width.text.toString().toIntOrNull() ?: 24).coerceIn(0, 2000)
+                val background = when (color.selectedItemPosition) {
+                    0 -> Color.WHITE
+                    1 -> Color.BLACK
+                    2 -> 0xFF7023F4.toInt()
+                    else -> Color.TRANSPARENT
+                }
+                val output = Bitmap.createBitmap(source.width + border * 2, source.height + border * 2, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(output)
+                canvas.drawColor(background)
+                canvas.drawBitmap(source, border.toFloat(), border.toFloat(),
+                    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG))
+                pendingBitmap?.takeIf { it !== source }?.recycle()
+                pendingBitmap = output
+                imageFormat = if (background == Color.TRANSPARENT) "png" else "jpg"
+                imageQuality = 92
+                targetSizeKb = 0
+                create(if (imageFormat == "png") "image/png" else "image/jpeg",
+                    "bordered-image.$imageFormat", saveImage)
+            }.create()
+        dialog.setOnDismissListener { source.recycle() }
         dialog.show()
     }
 
