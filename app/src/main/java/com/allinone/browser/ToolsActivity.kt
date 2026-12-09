@@ -1098,11 +1098,14 @@ class ToolsActivity : Activity() {
         val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
         val cursor = manager.query(android.app.DownloadManager.Query())
         val ids = mutableListOf<Long>()
+        val completedIds = mutableListOf<Long>()
         val items = mutableListOf<String>()
         cursor?.use {
             val idCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_ID)
             val titleCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_TITLE)
             val statusCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+            val downloadedCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
             while (it.moveToNext()) {
                 val id = if (idCol >= 0) it.getLong(idCol) else -1L
                 val name = if (titleCol >= 0) it.getString(titleCol) else "Download"
@@ -1112,8 +1115,12 @@ class ToolsActivity : Activity() {
                     android.app.DownloadManager.STATUS_PAUSED -> "Paused"
                     else -> "In progress"
                 } else "Unknown"
+                val downloaded = if (downloadedCol >= 0) it.getLong(downloadedCol) else -1L
+                val total = if (totalCol >= 0) it.getLong(totalCol) else -1L
+                val progress = if (total > 0L && downloaded >= 0L) " (" + (downloaded * 100L / total).coerceIn(0L, 100L) + "%)" else ""
+                if (state == "Completed") completedIds.add(id)
                 ids.add(id)
-                items.add("$name — $state")
+                items.add("$name — $state$progress")
             }
         }
         if (items.isEmpty()) {
@@ -1132,6 +1139,9 @@ class ToolsActivity : Activity() {
                 AlertDialog.Builder(this).setMessage(items[index]).setPositiveButton("OK", null)
                     .setNeutralButton("Remove record") { _, _ -> manager.remove(id); showDownloads() }.show()
             }
+        }.setNeutralButton("Delete completed") { _, _ ->
+            if (completedIds.isNotEmpty()) manager.remove(*completedIds.toLongArray())
+            showDownloads()
         }.setPositiveButton("Close", null).show()
     }
 
