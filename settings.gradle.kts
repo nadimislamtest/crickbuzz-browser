@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "AllInOne"
-include(":app", ":virtualapp-lib")
+include(":app")
