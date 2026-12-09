@@ -96,6 +96,7 @@ class ToolsActivity : Activity() {
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
+        addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
         addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
@@ -296,6 +297,7 @@ class ToolsActivity : Activity() {
             117 -> imageToPdf(uri)
             118 -> exportPdfPageImage(pendingPdfForImage!!, pendingPdfPage, uri)
             126 -> imageFilterDialog(uri)
+            129 -> customCropDialog(uri)
             pickImage -> { imageUri = uri; imageDialog(uri) }
             saveImage -> saveResizedImage(pendingBitmap!!, uri, imageFormat, imageQuality)
             pickApk -> inspectApk(uri)
@@ -656,6 +658,37 @@ class ToolsActivity : Activity() {
         }
     }
 
+
+
+    private fun customCropDialog(uri: Uri) {
+        val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        val x = EditText(this).apply { hint = "Left (X)"; setText("0"); inputType = 2 }
+        val y = EditText(this).apply { hint = "Top (Y)"; setText("0"); inputType = 2 }
+        val width = EditText(this).apply { hint = "Crop width (max " + source.width + ")"; setText(source.width.toString()); inputType = 2 }
+        val height = EditText(this).apply { hint = "Crop height (max " + source.height + ")"; setText(source.height.toString()); inputType = 2 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(label("Image size: " + source.width + " × " + source.height + " px", 12f, 0xFFA9B4DC.toInt()))
+            addView(x); addView(y); addView(width); addView(height)
+        }
+        AlertDialog.Builder(this).setTitle("Custom crop area").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Crop") { _, _ ->
+                val left = x.text.toString().toIntOrNull() ?: 0
+                val top = y.text.toString().toIntOrNull() ?: 0
+                val w = width.text.toString().toIntOrNull() ?: source.width
+                val h = height.text.toString().toIntOrNull() ?: source.height
+                if (left < 0 || top < 0 || w <= 0 || h <= 0 || left + w > source.width || top + h > source.height) {
+                    Toast.makeText(this, "Crop area is outside the image", Toast.LENGTH_LONG).show()
+                } else {
+                    pendingBitmap = Bitmap.createBitmap(source, left, top, w, h)
+                    imageFormat = "jpg"
+                    imageQuality = 90
+                    create("image/jpeg", "cropped-image.jpg", saveImage)
+                }
+            }.show()
+    }
 
     private fun imageFilterDialog(uri: Uri) {
         val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
