@@ -107,6 +107,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Add Signature / Image to PDF", "Place a signature or image on a selected PDF page") { pick(138, "image/*") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
+        addAction(list, "Image Adjustments", "Tune brightness, contrast and saturation") { pick(144, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
         addAction(list, "Batch Image Resize", "Resize and compress multiple images into a selected folder") { pick(127, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
@@ -494,6 +495,7 @@ class ToolsActivity : Activity() {
             140 -> applySignatureImage(uri)
             142 -> pdfMarkupDialog(uri)
             143 -> applyPdfMarkup(uri)
+            144 -> imageAdjustDialog(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -1257,6 +1259,51 @@ class ToolsActivity : Activity() {
             imageQuality = 90
             create("image/jpeg", "filtered-image.jpg", saveImage)
         }.show()
+    }
+
+
+    private fun imageAdjustDialog(uri: Uri) {
+        val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        val brightness = EditText(this).apply { hint = "Brightness (-100 to 100)"; setText("0"); inputType = 8194 }
+        val contrast = EditText(this).apply { hint = "Contrast (0 to 200)"; setText("100"); inputType = 8194 }
+        val saturation = EditText(this).apply { hint = "Saturation (0 to 200)"; setText("100"); inputType = 8194 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(label("100 contrast and 100 saturation keep the original level.", 12f, 0xFFA9B4DC.toInt()))
+            addView(brightness); addView(contrast); addView(saturation)
+        }
+        AlertDialog.Builder(this).setTitle("Image Adjustments").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Apply") { _, _ ->
+                val b = (brightness.text.toString().toIntOrNull() ?: 0).coerceIn(-100, 100).toFloat()
+                val c = (contrast.text.toString().toIntOrNull() ?: 100).coerceIn(0, 200) / 100f
+                val sat = (saturation.text.toString().toIntOrNull() ?: 100).coerceIn(0, 200) / 100f
+                val saturated = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                val saturationPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(sat) })
+                }
+                android.graphics.Canvas(saturated).drawBitmap(source, 0f, 0f, saturationPaint)
+                val offset = b + 128f * (1f - c)
+                val contrastMatrix = android.graphics.ColorMatrix(floatArrayOf(
+                    c, 0f, 0f, 0f, offset,
+                    0f, c, 0f, 0f, offset,
+                    0f, 0f, c, 0f, offset,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+                val contrastPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = android.graphics.ColorMatrixColorFilter(contrastMatrix)
+                }
+                android.graphics.Canvas(output).drawBitmap(saturated, 0f, 0f, contrastPaint)
+                saturated.recycle()
+                pendingBitmap?.takeIf { it !== source }?.recycle()
+                pendingBitmap = output
+                imageFormat = "jpg"
+                imageQuality = 90
+                targetSizeKb = 0
+                create("image/jpeg", "adjusted-image.jpg", saveImage)
+            }.setOnDismissListener { if (pendingBitmap !== source) source.recycle() }.show()
     }
 
     private var pendingBitmap: Bitmap? = null
