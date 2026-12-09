@@ -83,10 +83,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "File Manager", "Browse and select files using Android's secure file picker") { pick(109, "*/*") }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
-        addAction(list, "Downloads", "Open the device Downloads folder") {
-            try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "*/*")) }
-            catch (_: Exception) { pick(110, "*/*") }
-        }
+        addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
         addAction(list, "Bookmarks", "Your browser favorites are available from the main navigation") {
             Toast.makeText(this, "Open Favorites from the main screen", Toast.LENGTH_SHORT).show()
         }
@@ -112,6 +109,10 @@ class ToolsActivity : Activity() {
             saveMerged -> mergePdfs(firstPdf!!, pendingSecond!!, uri)
             pickSplit -> splitDialog(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
+            111 -> pdfPageOperation(uri, false)
+            112 -> pdfPageOperation(uri, true)
+            113 -> imageTransformDialog(uri)
+            114 -> performPdfPageOperation(uri)
             pickImage -> { imageUri = uri; imageDialog(uri) }
             saveImage -> saveResizedImage(pendingBitmap!!, uri, imageFormat, imageQuality)
             pickApk -> inspectApk(uri)
@@ -185,6 +186,97 @@ class ToolsActivity : Activity() {
             writeOutput(output, destination)
         }
     }
+    private var pendingPdfOperation: Triple<Uri, Int, Int>? = null
+    private var pendingPdfDelete = false
+    private var pendingPdfRotation = 90
+
+    private fun pdfPageOperation(uri: Uri, delete: Boolean) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
+        val from = EditText(this).apply { hint = "First page"; inputType = 2; setText("1") }
+        val to = EditText(this).apply { hint = "Last page"; inputType = 2; setText("1") }
+        val degrees = Spinner(this).apply { adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item, listOf("90° clockwise", "180°", "270° clockwise")) }
+        box.addView(from); box.addView(to)
+        if (!delete) box.addView(degrees)
+        AlertDialog.Builder(this).setTitle(if (delete) "Delete PDF pages" else "Rotate PDF pages").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                val start = from.text.toString().toIntOrNull() ?: 1
+                val end = to.text.toString().toIntOrNull() ?: start
+                pendingPdfOperation = Triple(uri, start, end)
+                pendingPdfDelete = delete
+                pendingPdfRotation = when (degrees.selectedItemPosition) { 1 -> 180; 2 -> 270; else -> 90 }
+                create("application/pdf", if (delete) "pages-deleted.pdf" else "rotated.pdf", 114)
+            }.show()
+    }
+
+    private fun performPdfPageOperation(destination: Uri) {
+        val op = pendingPdfOperation ?: return
+        runTask(if (pendingPdfDelete) "Deleting pages…" else "Rotating pages…") {
+            val input = cacheCopy(op.first, "pdf")
+            PDDocument.load(input).use { doc ->
+                require(op.second >= 1 && op.third >= op.second && op.third <= doc.numberOfPages) { "Page range must be 1–${doc.numberOfPages}" }
+                for (index in doc.numberOfPages - 1 downTo 0) {
+                    val pageNumber = index + 1
+                    if (pageNumber in op.second..op.third) {
+                        if (pendingPdfDelete) doc.removePage(index)
+                        else {
+                            val page = doc.getPage(index)
+                            page.rotation = (page.rotation + pendingPdfRotation) % 360
+                        }
+                    }
+                }
+                require(doc.numberOfPages > 0) { "A PDF must contain at least one page" }
+                val output = File(cacheDir, "edited_${System.currentTimeMillis()}.pdf")
+                doc.save(output)
+                writeOutput(output, destination)
+            }
+        }
+    }
+
+    private fun imageTransformDialog(uri: Uri) {
+        val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+            ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
+        val options = arrayOf("Rotate 90° clockwise", "Rotate 180°", "Rotate 270° clockwise", "Flip horizontally", "Flip vertically", "Crop center (square)")
+        AlertDialog.Builder(this).setTitle("Image tools").setItems(options) { _, choice ->
+            val matrix = android.graphics.Matrix()
+            val result = when (choice) {
+                0 -> { matrix.postRotate(90f); Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true) }
+                1 -> { matrix.postRotate(180f); Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true) }
+                2 -> { matrix.postRotate(270f); Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true) }
+                3 -> { matrix.preScale(-1f, 1f); Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true) }
+                4 -> { matrix.preScale(1f, -1f); Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true) }
+                else -> { val side = minOf(source.width, source.height); Bitmap.createBitmap(source, (source.width-side)/2, (source.height-side)/2, side, side) }
+            }
+            pendingBitmap = result
+            imageFormat = "jpg"
+            imageQuality = 90
+            create("image/jpeg", "edited-image.jpg", saveImage)
+        }.show()
+    }
+
+    private fun showDownloads() {
+        val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val cursor = manager.query(android.app.DownloadManager.Query())
+        val items = mutableListOf<String>()
+        cursor?.use {
+            val title = it.getColumnIndex(android.app.DownloadManager.COLUMN_TITLE)
+            val status = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+            while (it.moveToNext()) {
+                val name = if (title >= 0) it.getString(title) else "Download"
+                val state = if (status >= 0) when (it.getInt(status)) {
+                    android.app.DownloadManager.STATUS_SUCCESSFUL -> "Completed"
+                    android.app.DownloadManager.STATUS_FAILED -> "Failed"
+                    android.app.DownloadManager.STATUS_PAUSED -> "Paused"
+                    else -> "In progress"
+                } else "Unknown"
+                items.add("$name — $state")
+            }
+        }
+        if (items.isEmpty()) items.add("No downloads recorded yet.")
+        AlertDialog.Builder(this).setTitle("Downloads").setItems(items.toTypedArray()) { _, index ->
+            Toast.makeText(this, items[index], Toast.LENGTH_SHORT).show()
+        }.setPositiveButton("Close", null).show()
+    }
+
     private var pendingBitmap: Bitmap? = null
     private var imageFormat = "jpg"
     private var imageQuality = 85
