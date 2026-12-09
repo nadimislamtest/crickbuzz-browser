@@ -98,6 +98,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
         addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
+        addAction(list, "PDF Metadata Cleaner", "Remove common author, title and creator metadata") { pick(134, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
@@ -382,6 +383,8 @@ class ToolsActivity : Activity() {
             124 -> pdfMarkDialog(uri)
             132 -> pdfPasswordDialog(uri)
             133 -> processPdfPassword(uri)
+            134 -> metadataDialog(uri)
+            135 -> cleanPdfMetadata(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -412,6 +415,33 @@ class ToolsActivity : Activity() {
     private var pendingSecond: Uri? = null
 
 
+
+
+    private fun cleanPdfMetadata(destination: Uri) {
+        val sourceUri = pendingMetadataPdf ?: return
+        runTask("Removing PDF metadata…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            PDDocument.load(input).use { document ->
+                val info = document.documentInformation
+                info.title = ""
+                info.author = ""
+                info.subject = ""
+                info.keywords = ""
+                info.creator = ""
+                info.producer = ""
+                info.trapped = null
+                val output = File(cacheDir, "clean_pdf_" + System.currentTimeMillis() + ".pdf")
+                document.save(output)
+                writeOutput(output, destination)
+            }
+        }
+    }
+
+    private var pendingMetadataPdf: Uri? = null
+    private fun metadataDialog(uri: Uri) {
+        pendingMetadataPdf = uri
+        create("application/pdf", "metadata-cleaned.pdf", 135)
+    }
 
     private var pendingPasswordPdf: Uri? = null
     private var pendingPasswordMode = 0
