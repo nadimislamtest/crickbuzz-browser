@@ -819,6 +819,7 @@ class ToolsActivity : Activity() {
     private var pendingBitmap: Bitmap? = null
     private var imageFormat = "jpg"
     private var imageQuality = 85
+    private var targetSizeKb = 0
     private fun imageDialog(uri: Uri) {
         val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
             ?: run { Toast.makeText(this, "Cannot read this image", Toast.LENGTH_SHORT).show(); return }
@@ -826,13 +827,15 @@ class ToolsActivity : Activity() {
         val width = EditText(this).apply { hint = "Width (original ${source.width})"; setText(source.width.toString()); inputType = 2 }
         val height = EditText(this).apply { hint = "Height (original ${source.height})"; setText(source.height.toString()); inputType = 2 }
         val quality = EditText(this).apply { hint = "Quality 1–100"; setText("85"); inputType = 2 }
+        val target = EditText(this).apply { hint = "Target size KB (optional)"; inputType = 2 }
         val format = Spinner(this).apply { adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item, listOf("JPG", "PNG", "WEBP")) }
-        box.addView(width); box.addView(height); box.addView(quality); box.addView(format)
+        box.addView(width); box.addView(height); box.addView(quality); box.addView(target); box.addView(format)
         AlertDialog.Builder(this).setTitle("Resize & Compress").setView(box)
             .setNegativeButton("Cancel", null).setPositiveButton("Save As") { _, _ ->
                 val w = (width.text.toString().toIntOrNull() ?: source.width).coerceIn(1, 12000)
                 val h = (height.text.toString().toIntOrNull() ?: source.height).coerceIn(1, 12000)
                 imageQuality = (quality.text.toString().toIntOrNull() ?: 85).coerceIn(1, 100)
+                targetSizeKb = (target.text.toString().toIntOrNull() ?: 0).coerceIn(0, 50000)
                 imageFormat = format.selectedItem.toString().lowercase()
                 pendingBitmap = Bitmap.createScaledBitmap(source, w, h, true)
                 val mime = when (imageFormat) { "png" -> "image/png"; "webp" -> "image/webp"; else -> "image/jpeg" }
@@ -841,16 +844,30 @@ class ToolsActivity : Activity() {
     }
     private fun saveResizedImage(bitmap: Bitmap, destination: Uri, format: String, quality: Int) {
         runTask("Saving image…") {
-            contentResolver.openOutputStream(destination, "w").use { output ->
-                val compress = when (format) {
-                    "png" -> Bitmap.CompressFormat.PNG
-                    "webp" -> if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-                    else -> Bitmap.CompressFormat.JPEG
-                }
-                bitmap.compress(compress, quality, output!!)
+            val compress = when (format) {
+                "png" -> Bitmap.CompressFormat.PNG
+                "webp" -> if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                else -> Bitmap.CompressFormat.JPEG
             }
+            val bytes = java.io.ByteArrayOutputStream()
+            var currentQuality = quality
+            bitmap.compress(compress, currentQuality, bytes)
+            if (targetSizeKb > 0 && format != "png") {
+                val targetBytes = targetSizeKb * 1024
+                while (bytes.size() > targetBytes && currentQuality > 10) {
+                    currentQuality = (currentQuality - 5).coerceAtLeast(10)
+                    bytes.reset()
+                    bitmap.compress(compress, currentQuality, bytes)
+                }
+            }
+            contentResolver.openOutputStream(destination, "w").use { output ->
+                output?.write(bytes.toByteArray()) ?: throw IllegalStateException("Cannot write image")
+            }
+            val actualKb = bytes.size() / 1024
             bitmap.recycle()
-            runOnUiThread { Toast.makeText(this, "Image saved", Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                Toast.makeText(this, "Image saved • " + actualKb + " KB", Toast.LENGTH_LONG).show()
+            }
         }
     }
     private fun inspectApk(uri: Uri) {
