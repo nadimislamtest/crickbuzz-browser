@@ -60,9 +60,9 @@ jobs:
           from pathlib import Path
           p = Path("virtualapp-lib/build.gradle")
           s = p.read_text()
-          s = s.replace("android {", "android {\\n    namespace 'com.lody.virtual'", 1)
+          s = s.replace("android {", "android {\n    namespace 'com.lody.virtual'", 1)
           s = s.replace("compileSdkVersion 30", "compileSdkVersion 35")
-          s = s.replace("    buildToolsVersion '30.0.0'\\n", "")
+          s = s.replace("    buildToolsVersion '30.0.0'\n", "")
           s = s.replace('ndkVersion "21.4.7075529"', 'ndkVersion "21.4.7075529"')
           p.write_text(s)
           manifest = Path("virtualapp-lib/src/main/AndroidManifest.xml")
