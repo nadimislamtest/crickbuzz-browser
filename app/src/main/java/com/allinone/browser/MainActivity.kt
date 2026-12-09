@@ -15,6 +15,8 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val bg=0xFF07091B.toInt(); private val muted=0xFFA9B4DC.toInt(); private val white=Color.WHITE
+    private val accentPalettes=arrayOf(intArrayOf(0xFF7023F4.toInt(),0xFFB32DFF.toInt()),intArrayOf(0xFF087BFF.toInt(),0xFF36B9FF.toInt()),intArrayOf(0xFF00A86B.toInt(),0xFF41D99A.toInt()),intArrayOf(0xFFFF7A18.toInt(),0xFFFFB347.toInt()),intArrayOf(0xFFE52E8A.toInt(),0xFFFF68B3.toInt()))
+    private var accentIndex=0
     private val prefs by lazy { getSharedPreferences("all_in_one", MODE_PRIVATE) }
     private val cats= mutableListOf<Category>()
     private val favorites= mutableSetOf<String>()
@@ -39,7 +41,7 @@ class MainActivity : Activity() {
     private fun shape(c:IntArray,r:Int=22,stroke:Int=0)=GradientDrawable(GradientDrawable.Orientation.TL_BR,c).apply{cornerRadius=d(r).toFloat();if(stroke!=0)setStroke(d(1),stroke)}
     private fun txt(s:String,z:Float,col:Int=white,b:Boolean=false)=TextView(this).apply{text=s;textSize=z;setTextColor(col);gravity=Gravity.CENTER_VERTICAL;if(b)setTypeface(typeface,Typeface.BOLD)}
     private fun base(p:Int=16)=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(p),d(p),d(p),d(p));setBackgroundColor(bg);fitsSystemWindows=true}
-    private fun action(s:String,f:()->Unit)=txt(s,13f,white,true).apply{gravity=Gravity.CENTER;setPadding(d(14),d(10),d(14),d(10));background=shape(intArrayOf(0xFF7023F4.toInt(),0xFFB32DFF.toInt()),28);setOnClickListener{f()}}
+    private fun action(s:String,f:()->Unit)=txt(s,13f,white,true).apply{gravity=Gravity.CENTER;setPadding(d(14),d(10),d(14),d(10));background=shape(accentPalettes[accentIndex],28);setOnClickListener{f()}}
     private fun heading(s:String,more:String?=null,f:(()->Unit)?=null)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(txt(s,18f,white,true),LinearLayout.LayoutParams(0,d(46),1f));if(more!=null)addView(txt(more,13f,0xFF4AAEFF.toInt(),true).apply{if(f!=null)setOnClickListener{f()}})}
     private fun defaultData(){
         cats.clear()
@@ -55,7 +57,7 @@ class MainActivity : Activity() {
         defaultData()
         try{val a=JSONArray(prefs.getString("custom_categories","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val ss=mutableListOf<Site>();val sa=o.getJSONArray("sites");for(j in 0 until sa.length()){val s=sa.getJSONObject(j);ss.add(Site(s.getString("name"),s.getString("url"),s.optString("hint",""))) };cats.add(Category(o.getString("title"),o.optString("icon","🌟"),o.optString("subtitle","Custom sites"),intArrayOf(0xFF5726B8.toInt(),0xFF173B80.toInt()),ss))}}catch(_:Exception){}
         try{val a=JSONArray(prefs.getString("favorites","[]"));for(i in 0 until a.length())favorites.add(a.getString(i))}catch(_:Exception){}
-        blockerAds=prefs.getBoolean("ads",true);blockerTrackers=prefs.getBoolean("trackers",true);blockerPopups=prefs.getBoolean("popups",true)
+        blockerAds=prefs.getBoolean("ads",true);blockerTrackers=prefs.getBoolean("trackers",true);blockerPopups=prefs.getBoolean("popups",true);accentIndex=prefs.getInt("accent_index",0).coerceIn(0,accentPalettes.lastIndex)
     }
     private fun saveCustom(){val a=JSONArray();cats.drop(6).forEach{c->val o=JSONObject().put("title",c.title).put("icon",c.icon).put("subtitle",c.subtitle);val ss=JSONArray();c.sites.forEach{s->ss.put(JSONObject().put("name",s.name).put("url",s.url).put("hint",s.hint))};o.put("sites",ss);a.put(o)};prefs.edit().putString("custom_categories",a.toString()).apply()}
     private fun saveFavorites(){val a=JSONArray();favorites.forEach{a.put(it)};prefs.edit().putString("favorites",a.toString()).apply()}
@@ -109,13 +111,19 @@ class MainActivity : Activity() {
     private fun showFavorites(){val p=base();p.addView(top("Favorites"){showHome()});val sc=ScrollView(this);val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val sites=cats.flatMap{it.sites}.filter{favorites.contains(it.url)};if(sites.isEmpty()){val empty=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(d(20),d(35),d(20),d(35));addView(txt("☆",48f,0xFFB34BFF.toInt()).apply{gravity=Gravity.CENTER});addView(txt("No favorites yet",18f,white,true).apply{gravity=Gravity.CENTER});addView(txt("Long-press any website tile and choose Add to Favorites.",12f,muted).apply{gravity=Gravity.CENTER})};list.addView(empty)}else sites.forEach{s->val r=txt("☆   "+s.name+"\n      "+s.url,14f,white,true).apply{setPadding(d(14),d(15),d(14),d(15));background=shape(intArrayOf(0xFF1C2853.toInt(),0xFF11182F.toInt()),18);setOnClickListener{openUrl(s.url)};setOnLongClickListener{favorites.remove(s.url);saveFavorites();showFavorites();true}};list.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(9)})};sc.addView(list);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("Favorites"));setContentView(p)}
     private fun showMore(){val p=base();p.addView(top("More & Settings"){showHome()});val sc=ScrollView(this);val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         fun row(title:String,desc:String,run:()->Unit){val box=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(d(15),d(13),d(15),d(13));background=shape(intArrayOf(0xFF1C2853.toInt(),0xFF11182F.toInt()),18);addView(txt(title,15f,white,true));addView(txt(desc,11f,muted));setOnClickListener{run()}};list.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(9)})}
-        row("＋ Add Category","Create your own category"){addCategoryDialog()};row("＋ Add Website","Add a website to an existing category"){chooseCategoryDialog()}
+        row("＋ Add Category","Create your own category"){addCategoryDialog()};row("＋ Add Website","Add a website to an existing category"){chooseCategoryDialog()};row("🎨 Accent Color","Change the app action-button color"){chooseAccentDialog()}
         row("📄 PDF Tools","Merge PDFs and extract page ranges offline"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("🖼 Image Tools","Resize and compress JPG, PNG and WebP offline"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("📁 File Manager","Browse files using Android's secure document picker"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("⬇ Downloads & APK Manager","Inspect APKs and manage selected files"){startActivity(android.content.Intent(this,ToolsActivity::class.java))}
         row("📦 Virtual Apps","Android does not support a universal in-app APK runtime; use the APK compatibility checker and native installer"){startActivity(android.content.Intent(this,ToolsActivity::class.java))};row("🛡 Ad Blocker: ${if(blockerAds)"ON" else "OFF"}","Block common advertising domains"){blockerAds=!blockerAds;prefs.edit().putBoolean("ads",blockerAds).apply();showMore()};row("◈ Tracker Blocker: ${if(blockerTrackers)"ON" else "OFF"}","Block common analytics and tracking domains"){blockerTrackers=!blockerTrackers;prefs.edit().putBoolean("trackers",blockerTrackers).apply();showMore()};row("▣ Popup Blocker: ${if(blockerPopups)"ON" else "OFF"}","Prevent pop-up windows and new-window scripts"){blockerPopups=!blockerPopups;prefs.edit().putBoolean("popups",blockerPopups).apply();showMore()};row("Clear browsing data","Clear cookies, cache, history and website storage"){clearData();Toast.makeText(this,"Browsing data cleared",Toast.LENGTH_SHORT).show()};row("About All in One","Lightweight entertainment browser"){AlertDialog.Builder(this).setMessage("All in One • Browse, Watch, Play and Enjoy.").setPositiveButton("OK",null).show()}
         sc.addView(list);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("More"));setContentView(p)}
+    private fun chooseAccentDialog(){
+        val names=arrayOf("Purple Dream","Ocean Blue","Emerald Green","Sunset Orange","Rose Pink")
+        AlertDialog.Builder(this).setTitle("Choose Accent Color").setSingleChoiceItems(names,accentIndex){dialog,index->
+            accentIndex=index;prefs.edit().putInt("accent_index",index).apply();dialog.dismiss();showMore()
+        }.setNegativeButton("Cancel",null).show()
+    }
     private fun chooseCategoryDialog(){AlertDialog.Builder(this).setTitle("Choose Category").setItems(cats.map{it.title}.toTypedArray()){_,i->addSiteDialog(cats[i])}.show()}
     private fun normalize(v:String):String{val x=v.trim();return if(x.startsWith("https://")||x.startsWith("http://"))x else if(x.contains(".")&&!x.contains(" "))"https://"+x else "https://www.google.com/search?q="+android.net.Uri.encode(x)}
     private fun showSearch(){newTabRequested=true;val p=base();p.addView(top("Search the Web"){showHome()});val i=EditText(this).apply{hint="Search Google or enter URL";setHintTextColor(muted);setTextColor(white);setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_GO;setBackground(shape(intArrayOf(0xFF1D254A.toInt(),0xFF121A35.toInt()),20));setPadding(d(15),d(12),d(15),d(12));setOnEditorActionListener{_,_,_->openUrl(text.toString());true}};p.addView(i);p.addView(action("Search Google  ›"){openUrl(i.text.toString())});setContentView(p)}
