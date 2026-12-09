@@ -21,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.documentfile.provider.DocumentFile
 
 class ToolsActivity : Activity() {
     private val bg = 0xFF07091B.toInt()
@@ -35,6 +36,8 @@ class ToolsActivity : Activity() {
     private val pickImage = 106
     private val saveImage = 107
     private val pickApk = 108
+    private val pickFolderTree = 121
+    private var currentFolder: DocumentFile? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,7 +92,7 @@ class ToolsActivity : Activity() {
         addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
-        addAction(list, "File Manager", "Browse and select files using Android's secure file picker") { pick(109, "*/*") }
+        addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
         addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
         addAction(list, "Export Bookmarks", "Save your Favorites as a portable JSON backup") { create("application/json", "all-in-one-bookmarks.json", 119) }
@@ -98,6 +101,125 @@ class ToolsActivity : Activity() {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
     }
+
+    private fun openFolderManager() {
+        val saved = getSharedPreferences("all_in_one", MODE_PRIVATE).getString("file_manager_tree", null)
+        if (saved != null) {
+            val rootFolder = DocumentFile.fromTreeUri(this, Uri.parse(saved))
+            if (rootFolder != null && rootFolder.exists()) {
+                currentFolder = rootFolder
+                showFolderManager(rootFolder)
+                return
+            }
+        }
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }, pickFolderTree)
+    }
+
+    private fun showFolderManager(folder: DocumentFile) {
+        currentFolder = folder
+        val page = root("File Manager")
+        page.addView(label(folder.name ?: "Selected folder", 13f, 0xFFA9B4DC.toInt()))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        if (folder.uri.toString() != getSharedPreferences("all_in_one", MODE_PRIVATE).getString("file_manager_tree", null)) {
+            controls.addView(button("‹ Parent") { folder.parentFile?.let { showFolderManager(it) } }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        controls.addView(button("＋ New folder") { createFolder(folder) }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(controls)
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val entries = folder.listFiles().sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase() ?: "" })
+        if (entries.isEmpty()) list.addView(label("This folder is empty", 14f, 0xFFA9B4DC.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(30), 0, dp(30))
+        })
+        entries.forEach { item ->
+            val title = (if (item.isDirectory) "📁  " else "📄  ") + (item.name ?: "Unnamed")
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setBackgroundColor(card)
+                addView(label(title, 14f, -1, true))
+                addView(label(if (item.isDirectory) "Folder" else item.type ?: "File", 11f, 0xFFA9B4DC.toInt()))
+                setOnClickListener { if (item.isDirectory) showFolderManager(item) else openDocumentFile(item) }
+                setOnLongClickListener { documentFileMenu(item); true }
+            }
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        scroll.addView(list)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(page)
+    }
+
+    private fun createFolder(parent: DocumentFile) {
+        val input = EditText(this).apply { hint = "Folder name" }
+        AlertDialog.Builder(this).setTitle("Create folder").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    val created = parent.createDirectory(name)
+                    Toast.makeText(this, if (created != null) "Folder created" else "Could not create folder", Toast.LENGTH_SHORT).show()
+                    showFolderManager(parent)
+                }
+            }.show()
+    }
+
+    private fun documentFileMenu(file: DocumentFile) {
+        val options = if (file.isDirectory) arrayOf("Open folder", "Rename", "Delete") else arrayOf("Open", "Share", "Rename", "Delete")
+        AlertDialog.Builder(this).setTitle(file.name ?: "File").setItems(options) { _, which ->
+            when (options[which]) {
+                "Open folder" -> showFolderManager(file)
+                "Open" -> openDocumentFile(file)
+                "Share" -> shareDocumentFile(file)
+                "Rename" -> renameDocumentFile(file)
+                "Delete" -> AlertDialog.Builder(this).setMessage("Delete " + (file.name ?: "this item") + "?")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
+                        val parent = file.parentFile
+                        val deleted = file.delete()
+                        Toast.makeText(this, if (deleted) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show()
+                        parent?.let { showFolderManager(it) }
+                    }.show()
+            }
+        }.show()
+    }
+
+    private fun renameDocumentFile(file: DocumentFile) {
+        val input = EditText(this).apply { setText(file.name ?: "") }
+        AlertDialog.Builder(this).setTitle("Rename").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    val parent = file.parentFile
+                    val renamed = file.renameTo(name)
+                    Toast.makeText(this, if (renamed) "Renamed" else "Rename failed", Toast.LENGTH_SHORT).show()
+                    parent?.let { showFolderManager(it) }
+                }
+            }.show()
+    }
+
+    private fun openDocumentFile(file: DocumentFile) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.type ?: "*/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareDocumentFile(file: DocumentFile) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = file.type ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, file.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share file"))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to share this file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun exportBookmarks(uri: Uri) {
         try {
             val favorites = getSharedPreferences("all_in_one", MODE_PRIVATE)
@@ -172,6 +294,12 @@ class ToolsActivity : Activity() {
             110 -> showSelectedFile(uri)
             119 -> exportBookmarks(uri)
             120 -> importBookmarks(uri)
+            pickFolderTree -> {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+                getSharedPreferences("all_in_one", MODE_PRIVATE).edit().putString("file_manager_tree", uri.toString()).apply()
+                currentFolder = DocumentFile.fromTreeUri(this, uri)
+                currentFolder?.let { showFolderManager(it) }
+            }
         }
     }
     private var pendingSecond: Uri? = null
