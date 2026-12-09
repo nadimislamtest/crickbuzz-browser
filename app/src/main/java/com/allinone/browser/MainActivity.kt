@@ -71,7 +71,37 @@ class MainActivity : Activity() {
     private fun showCategory(c:Category){val p=base();p.addView(top(c.icon+"  "+c.title){showCategories()});val sc=ScrollView(this);val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(20),d(19),d(20),d(19));background=shape(c.colors,23);addView(txt(c.title,23f,white,true));addView(txt(c.subtitle+" • "+c.sites.size+" websites",13f,0xFFE4E8FF.toInt()))};b.addView(hero);b.addView(heading("Explore "+c.title+" Sites"));val grid=GridLayout(this).apply{columnCount=2};c.sites.forEach{s->val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(14),d(13),d(12),d(12));background=shape(intArrayOf(0xFF1C2855.toInt(),0xFF10172F.toInt()),20);addView(txt(s.name.take(1).uppercase(),26f,0xFF7DBBFF.toInt(),true));addView(txt(s.name,15f,white,true));addView(txt(s.hint,10f,muted));setOnClickListener{openUrl(s.url)};setOnLongClickListener{siteOptions(c,s);true}};grid.addView(card,GridLayout.LayoutParams().apply{width=0;height=d(110);columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);setMargins(d(4),d(5),d(4),d(5))})};b.addView(grid);sc.addView(b);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(action("＋ Add Website"){addSiteDialog(c)});p.addView(nav("Categories"));setContentView(p)}
     private fun addCategoryDialog(){val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(20),d(8),d(20),0)};val name=EditText(this).apply{hint="Category name"};val icon=EditText(this).apply{hint="Icon / emoji (e.g. 🌟)"};box.addView(name);box.addView(icon);AlertDialog.Builder(this).setTitle("Add Category").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Add"){_,_->val n=name.text.toString().trim();if(n.isNotEmpty()){cats.add(Category(n,icon.text.toString().ifBlank{"🌟"},"Your custom sites",intArrayOf(0xFF5726B8.toInt(),0xFF173B80.toInt()),mutableListOf()));saveCustom();showCategories()}}.show()}
     private fun addSiteDialog(c:Category){val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(20),d(8),d(20),0)};val name=EditText(this).apply{hint="Website name"};val url=EditText(this).apply{hint="Website URL (https://...)"};val note=EditText(this).apply{hint="Short description (optional)"};box.addView(name);box.addView(url);box.addView(note);AlertDialog.Builder(this).setTitle("Add Website to "+c.title).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val n=name.text.toString().trim();val u=normalize(url.text.toString());if(n.isNotEmpty()&&u.startsWith("http")){c.sites.add(Site(n,u,note.text.toString()));saveCustom();showCategory(c)}else Toast.makeText(this,"Enter a valid name and URL",Toast.LENGTH_SHORT).show()}.show()}
-    private fun siteOptions(c:Category,s:Site){val options= arrayOf(if(favorites.contains(s.url))"Remove from Favorites" else "Add to Favorites","Open Website");AlertDialog.Builder(this).setTitle(s.name).setItems(options){_,which->if(which==0){if(!favorites.add(s.url))favorites.remove(s.url);saveFavorites();Toast.makeText(this,"Favorites updated",Toast.LENGTH_SHORT).show()}else openUrl(s.url)}.show()}
+    private fun siteOptions(c:Category,s:Site){
+        val custom = cats.indexOf(c) >= 6
+        val options = mutableListOf(if(favorites.contains(s.url)) "Remove from Favorites" else "Add to Favorites", "Open Website")
+        if(custom){options.add("Edit Website");options.add("Remove Shortcut")}
+        AlertDialog.Builder(this).setTitle(s.name).setItems(options.toTypedArray()){_,which->
+            when(options[which]){
+                "Add to Favorites" -> {favorites.add(s.url);saveFavorites();Toast.makeText(this,"Added to Favorites",Toast.LENGTH_SHORT).show()}
+                "Remove from Favorites" -> {favorites.remove(s.url);saveFavorites();Toast.makeText(this,"Removed from Favorites",Toast.LENGTH_SHORT).show()}
+                "Open Website" -> openUrl(s.url)
+                "Edit Website" -> editSiteDialog(c,s)
+                "Remove Shortcut" -> {AlertDialog.Builder(this).setMessage("Remove this shortcut from undefined? The website itself will not be affected.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->c.sites.remove(s);saveCustom();showCategory(c)}.show()}
+            }
+        }.show()
+    }
+    private fun editSiteDialog(c:Category,site:Site){
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(20),d(8),d(20),0)}
+        val name=EditText(this).apply{hint="Website name";setText(site.name)}
+        val url=EditText(this).apply{hint="Website URL";setText(site.url)}
+        val note=EditText(this).apply{hint="Description";setText(site.hint)}
+        box.addView(name);box.addView(url);box.addView(note)
+        AlertDialog.Builder(this).setTitle("Edit Website").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+            val n=name.text.toString().trim();val u=normalize(url.text.toString())
+            if(n.isNotEmpty()&&u.startsWith("http")){
+                val oldUrl=site.url
+                val index=c.sites.indexOf(site)
+                if(index>=0)c.sites[index]=Site(n,u,note.text.toString())
+                if(favorites.remove(oldUrl))favorites.add(u)
+                saveCustom();saveFavorites();showCategory(c)
+            }else Toast.makeText(this,"Enter a valid name and URL",Toast.LENGTH_SHORT).show()
+        }.show()
+    }
     private fun showFavorites(){val p=base();p.addView(top("Favorites"){showHome()});val sc=ScrollView(this);val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val sites=cats.flatMap{it.sites}.filter{favorites.contains(it.url)};if(sites.isEmpty()){val empty=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(d(20),d(35),d(20),d(35));addView(txt("☆",48f,0xFFB34BFF.toInt()).apply{gravity=Gravity.CENTER});addView(txt("No favorites yet",18f,white,true).apply{gravity=Gravity.CENTER});addView(txt("Long-press any website tile and choose Add to Favorites.",12f,muted).apply{gravity=Gravity.CENTER})};list.addView(empty)}else sites.forEach{s->val r=txt("☆   "+s.name+"\n      "+s.url,14f,white,true).apply{setPadding(d(14),d(15),d(14),d(15));background=shape(intArrayOf(0xFF1C2853.toInt(),0xFF11182F.toInt()),18);setOnClickListener{openUrl(s.url)};setOnLongClickListener{favorites.remove(s.url);saveFavorites();showFavorites();true}};list.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(9)})};sc.addView(list);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("Favorites"));setContentView(p)}
     private fun showMore(){val p=base();p.addView(top("More & Settings"){showHome()});val sc=ScrollView(this);val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         fun row(title:String,desc:String,run:()->Unit){val box=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(d(15),d(13),d(15),d(13));background=shape(intArrayOf(0xFF1C2853.toInt(),0xFF11182F.toInt()),18);addView(txt(title,15f,white,true));addView(txt(desc,11f,muted));setOnClickListener{run()}};list.addView(box,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(9)})}
