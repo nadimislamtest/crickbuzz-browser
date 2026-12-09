@@ -70,6 +70,8 @@ jobs:
             -o app/src/main/assets/stevenblack-hosts.txt
           grep -q "0.0.0.0" app/src/main/assets/stevenblack-hosts.txt
           test -s app/src/main/assets/stevenblack-hosts.txt
+          gzip -9 -f app/src/main/assets/stevenblack-hosts.txt
+          test -s app/src/main/assets/stevenblack-hosts.txt.gz
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
