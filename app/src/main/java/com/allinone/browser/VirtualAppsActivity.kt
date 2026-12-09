@@ -164,7 +164,7 @@ class VirtualAppsActivity : Activity() {
 
     private fun addAppRow(app: InstalledAppInfo) {
         val info = try { app.getApplicationInfo(0) } catch (_: Throwable) { null }
-        val title = try { info?.loadLabel(VirtualCore.get().getPM())?.toString() } catch (_: Throwable) { null }
+        val title = try { info?.loadLabel(VirtualCore.getPM())?.toString() } catch (_: Throwable) { null }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(13), dp(14), dp(13))
