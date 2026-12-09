@@ -41,12 +41,36 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "build-tools;35.0.0" \
+            "ndk;21.4.7075529"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Prepare VirtualApp runtime source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/ISEKHON/VirtualApp.git /tmp/VirtualApp
+          mkdir -p virtualapp-lib
+          cp -a /tmp/VirtualApp/lib/. virtualapp-lib/
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("virtualapp-lib/build.gradle")
+          s = p.read_text()
+          s = s.replace("android {", "android {\\n    namespace 'com.lody.virtual'", 1)
+          s = s.replace("compileSdkVersion 30", "compileSdkVersion 35")
+          s = s.replace("    buildToolsVersion '30.0.0'\\n", "")
+          s = s.replace('ndkVersion "21.4.7075529"', 'ndkVersion "21.4.7075529"')
+          p.write_text(s)
+          manifest = Path("virtualapp-lib/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("VirtualApp library manifest missing")
+          PY
+          test -f virtualapp-lib/src/main/jni/Android.mk
+          test -f virtualapp-lib/src/main/java/com/lody/virtual/client/core/VirtualCore.java
 
       - name: Verify project structure
         run: |
@@ -54,7 +78,7 @@ jobs:
           test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
-          test -f app/src/main/java/com/allinone/browser/MainActivity.kt
+          test -f app/src/main/java/com/allinone/browser/MainActivity.kt\n          test -f app/src/main/java/com/allinone/browser/VirtualAppsActivity.kt\n          test -d virtualapp-lib
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
