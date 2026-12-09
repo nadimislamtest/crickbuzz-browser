@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     private fun loadCommunityBlocklist(){
         Thread({
             try{
-                java.util.zip.GZIPInputStream(assets.open("stevenblack-hosts.txt.gz")).bufferedReader().useLines { lines ->
+                val hostStream=try{java.util.zip.GZIPInputStream(assets.open("stevenblack-hosts.txt.gz"))}catch(_:Exception){assets.open("stevenblack-hosts.txt")};hostStream.bufferedReader().useLines { lines ->
                     lines.forEach { raw ->
                         val line=raw.substringBefore("#").trim()
                         if(line.isNotEmpty()){
