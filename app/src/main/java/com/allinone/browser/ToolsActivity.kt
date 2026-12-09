@@ -99,6 +99,7 @@ class ToolsActivity : Activity() {
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
         addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
         addAction(list, "PDF Metadata Cleaner", "Remove common author, title and creator metadata") { pick(134, "application/pdf") }
+        addAction(list, "Crop PDF Page Margins", "Trim the visible page area by custom margins") { pick(136, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
@@ -385,6 +386,8 @@ class ToolsActivity : Activity() {
             133 -> processPdfPassword(uri)
             134 -> metadataDialog(uri)
             135 -> cleanPdfMetadata(uri)
+            136 -> pdfCropDialog(uri)
+            137 -> cropPdfPages(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -416,6 +419,60 @@ class ToolsActivity : Activity() {
 
 
 
+
+
+    private var pendingCropPdf: Uri? = null
+    private var cropMargins = listOf(0f, 0f, 0f, 0f)
+    private var cropStartPage = 1
+    private var cropEndPage = 1
+
+    private fun pdfCropDialog(uri: Uri) {
+        val left = EditText(this).apply { hint = "Left margin (pt)"; setText("20"); inputType = 8194 }
+        val top = EditText(this).apply { hint = "Top margin (pt)"; setText("20"); inputType = 8194 }
+        val right = EditText(this).apply { hint = "Right margin (pt)"; setText("20"); inputType = 8194 }
+        val bottom = EditText(this).apply { hint = "Bottom margin (pt)"; setText("20"); inputType = 8194 }
+        val first = EditText(this).apply { hint = "First page"; setText("1"); inputType = 2 }
+        val last = EditText(this).apply { hint = "Last page"; setText("9999"); inputType = 2 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(label("Margins are measured in PDF points (72 pt = 1 inch).", 12f, 0xFFA9B4DC.toInt()))
+            addView(left); addView(top); addView(right); addView(bottom); addView(first); addView(last)
+        }
+        AlertDialog.Builder(this).setTitle("Crop PDF page margins").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                cropMargins = listOf(left, top, right, bottom).map { (it.text.toString().toFloatOrNull() ?: 0f).coerceAtLeast(0f) }
+                cropStartPage = first.text.toString().toIntOrNull() ?: 1
+                cropEndPage = last.text.toString().toIntOrNull() ?: cropStartPage
+                pendingCropPdf = uri
+                create("application/pdf", "cropped-pages.pdf", 137)
+            }.show()
+    }
+
+    private fun cropPdfPages(destination: Uri) {
+        val sourceUri = pendingCropPdf ?: return
+        runTask("Cropping PDF pages…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            PDDocument.load(input).use { document ->
+                require(cropStartPage >= 1 && cropEndPage >= cropStartPage && cropEndPage <= document.numberOfPages) {
+                    "Page range must be 1–" + document.numberOfPages
+                }
+                for (index in cropStartPage - 1 until cropEndPage) {
+                    val page = document.getPage(index)
+                    val media = page.mediaBox
+                    val left = cropMargins[0]; val top = cropMargins[1]
+                    val right = cropMargins[2]; val bottom = cropMargins[3]
+                    require(left + right < media.width && top + bottom < media.height) { "Crop margins are too large" }
+                    page.cropBox = com.tom_roush.pdfbox.pdmodel.common.PDRectangle(
+                        left, bottom, media.width - left - right, media.height - top - bottom
+                    )
+                }
+                val output = File(cacheDir, "cropped_pdf_" + System.currentTimeMillis() + ".pdf")
+                document.save(output)
+                writeOutput(output, destination)
+            }
+        }
+    }
 
     private fun cleanPdfMetadata(destination: Uri) {
         val sourceUri = pendingMetadataPdf ?: return
