@@ -67,11 +67,13 @@ jobs:
           mkdir -p app/src/main/assets
           curl --fail --location --retry 3 --connect-timeout 20 \
             https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
-            -o app/src/main/assets/stevenblack-hosts.txt
-          grep -q "0.0.0.0" app/src/main/assets/stevenblack-hosts.txt
-          test -s app/src/main/assets/stevenblack-hosts.txt
-          gzip -9 -f app/src/main/assets/stevenblack-hosts.txt
+            -o /tmp/stevenblack-hosts.txt
+          grep -q "0.0.0.0" /tmp/stevenblack-hosts.txt
+          test -s /tmp/stevenblack-hosts.txt
+          gzip -9 -c /tmp/stevenblack-hosts.txt > app/src/main/assets/stevenblack-hosts.txt.gz
+          rm -f app/src/main/assets/stevenblack-hosts.txt
           test -s app/src/main/assets/stevenblack-hosts.txt.gz
+          test ! -e app/src/main/assets/stevenblack-hosts.txt
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
