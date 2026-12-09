@@ -140,18 +140,39 @@ class ToolsActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         when (category) {
             "PDF Tools" -> {
-                addAction(list, "Merge PDF", "Combine two PDF files offline") { pick(pickFirst, "application/pdf") }
-                addAction(list, "Merge Multiple PDFs", "Select and combine several PDFs") { pick(130, "application/pdf") }
-                addAction(list, "Image to PDF", "Create a PDF from an image") { pick(115, "image/*") }
-                addAction(list, "PDF Page to Image", "Export a selected page as PNG") { pick(116, "application/pdf") }
-                addAction(list, "Split / Extract PDF", "Keep a selected page range") { pick(pickSplit, "application/pdf") }
-                addAction(list, "Reorder / Duplicate Pages", "Create a custom page sequence") { pick(122, "application/pdf") }
-                addAction(list, "Text / Watermark / Page Numbers", "Add text overlays and page numbers") { pick(124, "application/pdf") }
-                addAction(list, "PDF Markup & Shapes", "Highlight, underline, strike-through, rectangles and arrows") { pick(142, "application/pdf") }
-                addAction(list, "Password Protect / Unlock", "Protect or unlock a PDF") { pick(132, "application/pdf") }
-                addAction(list, "PDF Metadata Cleaner", "Remove author, title and creator metadata") { pick(134, "application/pdf") }
-                addAction(list, "Crop PDF Page Margins", "Trim visible page area") { pick(136, "application/pdf") }
-                addAction(list, "Add Signature / Image", "Place a signature or image on a page") { pick(138, "image/*") }
+                val tiles = GridLayout(this).apply { columnCount = 2 }
+                fun pdfTile(icon: String, title: String, description: String, action: () -> Unit) {
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(14), dp(12), dp(13))
+                        background = android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(0xFF25366B.toInt(), 0xFF141B38.toInt())
+                        ).apply { cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0x554F69C8) }
+                        addView(label(icon, 25f, 0xFFB7C5FF.toInt(), true))
+                        addView(label(title, 14f, -1, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+                        addView(label(description, 10f, 0xFFA9B4DC.toInt()))
+                        setOnClickListener { action() }
+                    }
+                    tiles.addView(tile, GridLayout.LayoutParams().apply {
+                        width = 0; height = dp(126)
+                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                        setMargins(dp(4), dp(5), dp(4), dp(5))
+                    })
+                }
+                pdfTile("⇄", "Merge PDF", "Combine two files") { pick(pickFirst, "application/pdf") }
+                pdfTile("＋", "Merge Multiple", "Combine several PDFs") { pick(130, "application/pdf") }
+                pdfTile("▧", "Image to PDF", "Create PDF from image") { pick(115, "image/*") }
+                pdfTile("▤", "PDF to Image", "Export page as PNG") { pick(116, "application/pdf") }
+                pdfTile("✂", "Split / Extract", "Keep selected pages") { pick(pickSplit, "application/pdf") }
+                pdfTile("☷", "Reorder Pages", "Move or duplicate pages") { pick(122, "application/pdf") }
+                pdfTile("T", "Text & Watermark", "Add text and page numbers") { pick(124, "application/pdf") }
+                pdfTile("✎", "Markup & Shapes", "Highlight, arrows and shapes") { pick(142, "application/pdf") }
+                pdfTile("🔒", "Password", "Protect or unlock PDF") { pick(132, "application/pdf") }
+                pdfTile("◈", "Metadata Cleaner", "Remove PDF metadata") { pick(134, "application/pdf") }
+                pdfTile("▣", "Crop Pages", "Trim page margins") { pick(136, "application/pdf") }
+                pdfTile("✍", "Signature / Image", "Place signature or image") { pick(138, "image/*") }
+                list.addView(tiles)
             }
             "Image Tools" -> {
                 addAction(list, "Resize & Compress Image", "Save as JPG, PNG or WebP") { pick(pickImage, "image/*") }
