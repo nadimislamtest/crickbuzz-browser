@@ -15,6 +15,7 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import java.io.File
@@ -92,6 +93,7 @@ class ToolsActivity : Activity() {
         addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
         addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
+        addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
@@ -281,6 +283,8 @@ class ToolsActivity : Activity() {
             pickSplit -> splitDialog(uri)
             122 -> reorderDialog(uri)
             123 -> reorderPdf(uri)
+            124 -> pdfMarkDialog(uri)
+            125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
             112 -> pdfPageOperation(uri, true)
@@ -306,6 +310,82 @@ class ToolsActivity : Activity() {
         }
     }
     private var pendingSecond: Uri? = null
+
+
+    private var pendingMarkPdf: Uri? = null
+    private var pendingMarkMode = 0
+    private var pendingMarkText = ""
+    private var pendingMarkStart = 1
+    private var pendingMarkEnd = 1
+
+    private fun pdfMarkDialog(uri: Uri) {
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Add text overlay", "Add watermark", "Add page numbers"))
+        }
+        val textInput = EditText(this).apply { hint = "Text to add" }
+        val start = EditText(this).apply { hint = "First page"; setText("1"); inputType = 2 }
+        val end = EditText(this).apply { hint = "Last page"; setText("9999"); inputType = 2 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(mode); addView(textInput); addView(start); addView(end)
+        }
+        mode.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                textInput.isEnabled = position != 2
+                textInput.alpha = if (position == 2) 0.45f else 1f
+            }
+        }
+        AlertDialog.Builder(this).setTitle("PDF text / watermark / page numbers").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                pendingMarkPdf = uri
+                pendingMarkMode = mode.selectedItemPosition
+                pendingMarkText = textInput.text.toString().trim()
+                pendingMarkStart = start.text.toString().toIntOrNull() ?: 1
+                pendingMarkEnd = end.text.toString().toIntOrNull() ?: pendingMarkStart
+                if (pendingMarkMode != 2 && pendingMarkText.isBlank()) {
+                    Toast.makeText(this, "Enter text to add", Toast.LENGTH_SHORT).show()
+                } else create("application/pdf", "marked-document.pdf", 125)
+            }.show()
+    }
+
+    private fun applyPdfMark(destination: Uri) {
+        val sourceUri = pendingMarkPdf ?: return
+        runTask("Updating PDF…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            PDDocument.load(input).use { document ->
+                require(pendingMarkStart >= 1 && pendingMarkEnd >= pendingMarkStart &&
+                    pendingMarkEnd <= document.numberOfPages) {
+                    "Page range must be 1–" + document.numberOfPages
+                }
+                val safeText = pendingMarkText.map { if (it.code in 32..126) it else '?' }.joinToString("")
+                for (index in pendingMarkStart - 1 until pendingMarkEnd) {
+                    val page = document.getPage(index)
+                    val width = page.mediaBox.width
+                    val height = page.mediaBox.height
+                    val content = when (pendingMarkMode) {
+                        2 -> "Page " + (index + 1) + " of " + document.numberOfPages
+                        else -> safeText
+                    }
+                    PDPageContentStream(document, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+                        stream.setNonStrokingColor(145, 145, 160)
+                        stream.setFont(PDType1Font.HELVETICA_BOLD, if (pendingMarkMode == 1) 24f else 12f)
+                        stream.beginText()
+                        val x = when (pendingMarkMode) { 1 -> 50f; 2 -> width / 2f - 35f; else -> 42f }
+                        val y = when (pendingMarkMode) { 1 -> height / 2f; 2 -> 24f; else -> height - 42f }
+                        stream.newLineAtOffset(x, y)
+                        stream.showText(content)
+                        stream.endText()
+                    }
+                }
+                val output = File(cacheDir, "marked_" + System.currentTimeMillis() + ".pdf")
+                document.save(output)
+                writeOutput(output, destination)
+            }
+        }
+    }
 
     private var pendingReorderPdf: Uri? = null
     private var pendingPageOrder: List<Int> = emptyList()
