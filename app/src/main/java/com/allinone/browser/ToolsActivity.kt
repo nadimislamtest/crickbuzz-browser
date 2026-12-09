@@ -18,6 +18,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.rendering.PDFRenderer
+import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
+import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONArray
@@ -95,6 +97,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
         addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
+        addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
@@ -377,6 +380,8 @@ class ToolsActivity : Activity() {
             122 -> reorderDialog(uri)
             123 -> reorderPdf(uri)
             124 -> pdfMarkDialog(uri)
+            132 -> pdfPasswordDialog(uri)
+            133 -> processPdfPassword(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -406,6 +411,63 @@ class ToolsActivity : Activity() {
     }
     private var pendingSecond: Uri? = null
 
+
+
+    private var pendingPasswordPdf: Uri? = null
+    private var pendingPasswordMode = 0
+    private var pendingUserPassword = ""
+    private var pendingOwnerPassword = ""
+
+    private fun pdfPasswordDialog(uri: Uri) {
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Protect PDF with password", "Unlock PDF (password required)"))
+        }
+        val password = EditText(this).apply { hint = "User / document password"; inputType = 129 }
+        val owner = EditText(this).apply { hint = "Owner password"; inputType = 129 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(mode); addView(password); addView(owner)
+        }
+        mode.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                owner.visibility = if (position == 0) android.view.View.VISIBLE else android.view.View.GONE
+            }
+        }
+        AlertDialog.Builder(this).setTitle("PDF password tools").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                pendingPasswordPdf = uri
+                pendingPasswordMode = mode.selectedItemPosition
+                pendingUserPassword = password.text.toString()
+                pendingOwnerPassword = owner.text.toString()
+                if (pendingUserPassword.isBlank() || (pendingPasswordMode == 0 && pendingOwnerPassword.isBlank())) {
+                    Toast.makeText(this, "Enter the required password fields", Toast.LENGTH_SHORT).show()
+                } else create("application/pdf", if (pendingPasswordMode == 0) "protected.pdf" else "unlocked.pdf", 133)
+            }.show()
+    }
+
+    private fun processPdfPassword(destination: Uri) {
+        val sourceUri = pendingPasswordPdf ?: return
+        runTask(if (pendingPasswordMode == 0) "Protecting PDF…" else "Unlocking PDF…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            val output = File(cacheDir, "password_pdf_" + System.currentTimeMillis() + ".pdf")
+            if (pendingPasswordMode == 0) {
+                PDDocument.load(input).use { document ->
+                    val permission = AccessPermission()
+                    val policy = StandardProtectionPolicy(pendingOwnerPassword, pendingUserPassword, permission)
+                    policy.encryptionKeyLength = 128
+                    policy.permissions = permission
+                    document.protect(policy)
+                    document.save(output)
+                }
+            } else {
+                PDDocument.load(input, pendingUserPassword).use { document -> document.save(output) }
+            }
+            writeOutput(output, destination)
+        }
+    }
 
     private var pendingMarkPdf: Uri? = null
     private var pendingMarkMode = 0
