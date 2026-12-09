@@ -92,32 +92,83 @@ class ToolsActivity : Activity() {
     }
     private fun showHome() {
         val page = root("Tools & Files")
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(14))
+            addView(label("Everything you need, neatly organised", 15f, 0xFFA9B4DC.toInt()))
+            addView(label("Choose a tool category to get started", 12f, 0xFF7F8DB8.toInt()))
+        }
+        page.addView(intro)
+        val grid = GridLayout(this).apply { columnCount = 2 }
+        data class Group(val title: String, val icon: String, val subtitle: String, val count: String)
+        val groups = listOf(
+            Group("PDF Tools", "📄", "Edit, convert, protect and organise PDFs", "12 tools"),
+            Group("Image Tools", "🖼️", "Resize, crop, adjust and compress images", "9 tools"),
+            Group("File Manager", "📁", "Browse, organise, copy and move files", "1 tool"),
+            Group("APK Manager", "📦", "Inspect APK details and install apps", "1 tool"),
+            Group("Downloads & Backup", "⬇️", "Manage downloads and bookmark backups", "4 tools")
+        )
+        groups.forEach { group ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(15), dp(13), dp(15))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF25366B.toInt(), 0xFF151D3D.toInt())
+                ).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0x443F66D8) }
+                addView(label(group.icon, 28f, -1, true))
+                addView(label(group.title, 16f, -1, true).apply { setPadding(0, dp(9), 0, dp(3)) })
+                addView(label(group.subtitle, 11f, 0xFFB7C4E8.toInt()))
+                addView(label(group.count, 10f, 0xFF9B83FF.toInt(), true).apply { setPadding(0, dp(9), 0, 0) })
+                setOnClickListener { showToolCategory(group.title) }
+            }
+            grid.addView(tile, GridLayout.LayoutParams().apply {
+                width = 0; height = dp(154)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(5), dp(5), dp(5), dp(7))
+            })
+        }
+        page.addView(grid)
+        setContentView(page)
+    }
+
+    private fun showToolCategory(category: String) {
+        val page = root(category)
+        page.addView(button("‹  All Tool Categories") { showHome() })
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        addAction(list, "Merge PDF", "Combine two PDF files offline") { pick(pickFirst, "application/pdf") }
-        addAction(list, "Merge Multiple PDFs", "Select and combine several PDFs in one operation") { pick(130, "application/pdf") }
-        addAction(list, "Image to PDF", "Create a PDF from a selected image offline") { pick(115, "image/*") }
-        addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
-        addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
-        addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
-        addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
-        addAction(list, "PDF Markup & Shapes", "Add highlight, underline, strike-through, rectangles and arrows") { pick(142, "application/pdf") }
-        addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
-        addAction(list, "PDF Metadata Cleaner", "Remove common author, title and creator metadata") { pick(134, "application/pdf") }
-        addAction(list, "Crop PDF Page Margins", "Trim the visible page area by custom margins") { pick(136, "application/pdf") }
-        addAction(list, "Add Signature / Image to PDF", "Place a signature or image on a selected PDF page") { pick(138, "image/*") }
-        addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
-        addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
-        addAction(list, "Image Adjustments", "Tune brightness, contrast and saturation") { pick(144, "image/*") }
-        addAction(list, "Remove Image Metadata", "Re-encode an image without retaining EXIF metadata") { pick(145, "image/*") }
-        addAction(list, "Image Border / Background", "Add a custom-width border with a solid or transparent background") { pick(146, "image/*") }
-        addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
-        addAction(list, "Batch Image Resize", "Resize and compress multiple images into a selected folder") { pick(127, "image/*") }
-        addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
-        addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
-        addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
-        addAction(list, "Export Bookmarks", "Save your Favorites as a portable JSON backup") { create("application/json", "all-in-one-bookmarks.json", 119) }
-        addAction(list, "Import Bookmarks", "Restore Favorites from an All in One JSON backup") { pick(120, "application/json") }
+        when (category) {
+            "PDF Tools" -> {
+                addAction(list, "Merge PDF", "Combine two PDF files offline") { pick(pickFirst, "application/pdf") }
+                addAction(list, "Merge Multiple PDFs", "Select and combine several PDFs") { pick(130, "application/pdf") }
+                addAction(list, "Image to PDF", "Create a PDF from an image") { pick(115, "image/*") }
+                addAction(list, "PDF Page to Image", "Export a selected page as PNG") { pick(116, "application/pdf") }
+                addAction(list, "Split / Extract PDF", "Keep a selected page range") { pick(pickSplit, "application/pdf") }
+                addAction(list, "Reorder / Duplicate Pages", "Create a custom page sequence") { pick(122, "application/pdf") }
+                addAction(list, "Text / Watermark / Page Numbers", "Add text overlays and page numbers") { pick(124, "application/pdf") }
+                addAction(list, "PDF Markup & Shapes", "Highlight, underline, strike-through, rectangles and arrows") { pick(142, "application/pdf") }
+                addAction(list, "Password Protect / Unlock", "Protect or unlock a PDF") { pick(132, "application/pdf") }
+                addAction(list, "PDF Metadata Cleaner", "Remove author, title and creator metadata") { pick(134, "application/pdf") }
+                addAction(list, "Crop PDF Page Margins", "Trim visible page area") { pick(136, "application/pdf") }
+                addAction(list, "Add Signature / Image", "Place a signature or image on a page") { pick(138, "image/*") }
+            }
+            "Image Tools" -> {
+                addAction(list, "Resize & Compress Image", "Save as JPG, PNG or WebP") { pick(pickImage, "image/*") }
+                addAction(list, "Image Filters", "Grayscale, sepia, vintage, warm, cool and contrast") { pick(126, "image/*") }
+                addAction(list, "Image Adjustments", "Tune brightness, contrast and saturation") { pick(144, "image/*") }
+                addAction(list, "Remove Image Metadata", "Re-encode without EXIF metadata") { pick(145, "image/*") }
+                addAction(list, "Image Border / Background", "Add a custom border or transparent background") { pick(146, "image/*") }
+                addAction(list, "Custom Image Crop", "Crop any rectangular pixel area") { pick(129, "image/*") }
+                addAction(list, "Batch Image Resize", "Resize multiple images into a folder") { pick(127, "image/*") }
+            }
+            "File Manager" -> addAction(list, "Open File Manager", "Browse, open, share, rename, delete, create, copy and move") { openFolderManager() }
+            "APK Manager" -> addAction(list, "Inspect / Install APK", "View package details and open Android installer") { pick(pickApk, "application/vnd.android.package-archive") }
+            "Downloads & Backup" -> {
+                addAction(list, "Downloads", "View download queue and status") { showDownloads() }
+                addAction(list, "Export Bookmarks", "Save Favorites as a JSON backup") { create("application/json", "all-in-one-bookmarks.json", 119) }
+                addAction(list, "Import Bookmarks", "Restore an All in One JSON backup") { pick(120, "application/json") }
+            }
+        }
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
