@@ -45,11 +45,13 @@ class ToolsActivity : Activity() {
     private var currentFolder: DocumentFile? = null
     private var pendingFileOperation: DocumentFile? = null
     private var pendingFileMove = false
+    private var pendingInstallUri: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PDFBoxResourceLoader.init(applicationContext)
-        showHome()
+        val category = intent.getStringExtra("tool_category")
+        if (category == "PDF Tools" || category == "Image Tools") showToolCategory(category) else showHome()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -104,7 +106,6 @@ class ToolsActivity : Activity() {
         val groups = listOf(
             Group("PDF Tools", "📄", "Edit, convert, protect and organise PDFs", "12 tools"),
             Group("Image Tools", "🖼️", "Resize, crop, adjust and compress images", "9 tools"),
-            Group("File Manager", "📁", "Browse, organise, copy and move files", "1 tool"),
             Group("APK Manager", "📦", "Inspect APK details and install apps", "1 tool"),
             Group("Downloads & Backup", "⬇️", "Manage downloads and bookmark backups", "4 tools")
         )
@@ -161,7 +162,6 @@ class ToolsActivity : Activity() {
                 addAction(list, "Custom Image Crop", "Crop any rectangular pixel area") { pick(129, "image/*") }
                 addAction(list, "Batch Image Resize", "Resize multiple images into a folder") { pick(127, "image/*") }
             }
-            "File Manager" -> addAction(list, "Open File Manager", "Browse, open, share, rename, delete, create, copy and move") { openFolderManager() }
             "APK Manager" -> addAction(list, "Inspect / Install APK", "View package details and open Android installer") { pick(pickApk, "application/vnd.android.package-archive") }
             "Downloads & Backup" -> {
                 addAction(list, "Downloads", "View download queue and status") { showDownloads() }
@@ -1485,14 +1485,44 @@ class ToolsActivity : Activity() {
             val detail = "Package: ${info.packageName}\nVersion: ${info.versionName ?: "unknown"}\n\nAndroid will install this as a normal app. It will not run inside this browser."
             AlertDialog.Builder(this).setTitle("APK information").setMessage(detail)
                 .setNegativeButton("Cancel", null).setPositiveButton("Install") { _, _ ->
-                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    try { startActivity(intent) } catch (_: Exception) {
-                        Toast.makeText(this, "Unable to open package installer", Toast.LENGTH_LONG).show()
-                    }
+                    installSelectedApk(uri)
                 }.show()
         } catch (e: Exception) { Toast.makeText(this, e.message ?: "APK inspection failed", Toast.LENGTH_LONG).show() }
     }
+    private fun installSelectedApk(uri: Uri) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallUri = uri
+            AlertDialog.Builder(this)
+                .setTitle("Allow APK installation")
+                .setMessage("Android requires permission to install APK files selected by you. Enable Allow from this source, then return here.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open settings") { _, _ ->
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+                    catch (_: Exception) { Toast.makeText(this, "Open Settings and allow installs for All in One", Toast.LENGTH_LONG).show() }
+                }.show()
+            return
+        }
+        try {
+            val install = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            }
+            startActivity(install)
+        } catch (error: Exception) {
+            Toast.makeText(this, "Android installer could not open this APK: " + (error.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val uri = pendingInstallUri ?: return
+        if (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) {
+            pendingInstallUri = null
+            installSelectedApk(uri)
+        }
+    }
+
     private fun showSelectedFile(uri: Uri) {
         val name = uri.lastPathSegment ?: "Selected file"
         AlertDialog.Builder(this).setTitle("File selected").setMessage(name + "\n" + uri)
