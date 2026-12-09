@@ -209,10 +209,10 @@ row("🛡 Ad Blocker: ${if(blockerAds)"ON" else "OFF"}","Block common advertisin
         lateinit var zoomLabel:TextView
         val zoomRow=LinearLayout(this).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            val minus=action("−"){zoomPercent=(zoomPercent-10).coerceAtLeast(50);web?.zoomBy(0.9f);zoomLabel.text="$zoomPercent%";prefs.edit().putInt("website_zoom",zoomPercent).apply()}
+            val minus=action("−"){val next=(zoomPercent*0.9f).toInt().coerceAtLeast(50);if(next<zoomPercent){web?.zoomBy(next.toFloat()/zoomPercent);zoomPercent=next};zoomLabel.text="$zoomPercent%";prefs.edit().putInt("website_zoom",zoomPercent).apply()}
             zoomLabel=txt("$zoomPercent%",12f,white,true).apply{gravity=Gravity.CENTER}
-            val plus=action("+"){zoomPercent=(zoomPercent+10).coerceAtMost(200);web?.zoomBy(1.1f);zoomLabel.text="$zoomPercent%";prefs.edit().putInt("website_zoom",zoomPercent).apply()}
-            val reset=txt("Reset",11f,0xFFB7C5FF.toInt(),true).apply{gravity=Gravity.CENTER;setPadding(d(12),d(8),d(12),d(8));setOnClickListener{zoomPercent=100;web?.zoomBy(if(zoomPercent>0)100f/zoomPercent else 1f);zoomLabel.text="100%";prefs.edit().putInt("website_zoom",100).apply()}}
+            val plus=action("+"){val next=(zoomPercent*1.1f).toInt().coerceAtMost(200);if(next>zoomPercent){web?.zoomBy(next.toFloat()/zoomPercent);zoomPercent=next};zoomLabel.text="$zoomPercent%";prefs.edit().putInt("website_zoom",zoomPercent).apply()}
+            val reset=txt("Reset",11f,0xFFB7C5FF.toInt(),true).apply{gravity=Gravity.CENTER;setPadding(d(12),d(8),d(12),d(8));setOnClickListener{web?.zoomBy(if(zoomPercent>0)100f/zoomPercent else 1f);zoomPercent=100;zoomLabel.text="100%";prefs.edit().putInt("website_zoom",100).apply()}}
             addView(minus,LinearLayout.LayoutParams(d(48),d(34)))
             addView(zoomLabel,LinearLayout.LayoutParams(0,d(34),1f))
             addView(plus,LinearLayout.LayoutParams(d(48),d(34)))
