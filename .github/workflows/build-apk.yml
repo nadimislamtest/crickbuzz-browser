@@ -78,7 +78,9 @@ jobs:
           test -f build.gradle.kts
           test -f app/build.gradle.kts
           test -f app/src/main/AndroidManifest.xml
-          test -f app/src/main/java/com/allinone/browser/MainActivity.kt\n          test -f app/src/main/java/com/allinone/browser/VirtualAppsActivity.kt\n          test -d virtualapp-lib
+          test -f app/src/main/java/com/allinone/browser/MainActivity.kt
+          test -f app/src/main/java/com/allinone/browser/VirtualAppsActivity.kt
+          test -d virtualapp-lib
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
