@@ -15,7 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private val bg=0xFF07091B.toInt(); private val muted=0xFFA9B4DC.toInt(); private val white=Color.WHITE
+    private val bg=Color.BLACK; private val muted=0xFFA9B4DC.toInt(); private val white=Color.WHITE
     private val accentPalettes=arrayOf(intArrayOf(0xFF7023F4.toInt(),0xFFB32DFF.toInt()),intArrayOf(0xFF087BFF.toInt(),0xFF36B9FF.toInt()),intArrayOf(0xFF00A86B.toInt(),0xFF41D99A.toInt()),intArrayOf(0xFFFF7A18.toInt(),0xFFFFB347.toInt()),intArrayOf(0xFFE52E8A.toInt(),0xFFFF68B3.toInt()))
     private var accentIndex=0
     private val prefs by lazy { getSharedPreferences("all_in_one", MODE_PRIVATE) }
@@ -92,18 +92,18 @@ class MainActivity : Activity() {
     private fun saveCustom(){val a=JSONArray();cats.drop(6).forEach{c->val o=JSONObject().put("title",c.title).put("icon",c.icon).put("subtitle",c.subtitle);val ss=JSONArray();c.sites.forEach{s->ss.put(JSONObject().put("name",s.name).put("url",s.url).put("hint",s.hint))};o.put("sites",ss);a.put(o)};prefs.edit().putString("custom_categories",a.toString()).apply()}
     private fun saveFavorites(){val a=JSONArray();favorites.forEach{a.put(it)};prefs.edit().putString("favorites",a.toString()).apply()}
     private fun saveTabs(){val a=JSONArray();browserTabs.forEach{a.put(it)};prefs.edit().putString("browser_tabs",a.toString()).putInt("active_tab",activeTabIndex).apply()}
-    private fun nav(selected:String)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF11142D.toInt(),0xFF080B1D.toInt()),24,0xFF352080.toInt());listOf("⌂" to "Home","🌐" to "Internet & Tools","☆" to "Favorites","☰" to "More").forEach{(ic,n)->val c=if(n==selected)0xFFD04BFF.toInt() else muted;val item=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(0,d(7),0,d(7));addView(txt(ic,if(n=="Internet & Tools")20f else 22f,c,true).apply{gravity=Gravity.CENTER});addView(txt(n,9f,c,true).apply{gravity=Gravity.CENTER});setOnClickListener{when(n){"Home"->showHome();"Internet & Tools"->showCategory(cats.firstOrNull{it.title=="Internet & Tools"}?:cats.first());"Favorites"->showFavorites();else->showMore()}}};addView(item,LinearLayout.LayoutParams(0,d(60),1f))}}
+    private fun nav(selected:String)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF09090D.toInt(),0xFF000000.toInt()),24,0xFF24242C.toInt());listOf("⌂" to "Home","🌐" to "Internet & Tools","☆" to "Favorites","☰" to "More").forEach{(ic,n)->val c=if(n==selected)0xFFD04BFF.toInt() else muted;val item=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(0,d(7),0,d(7));addView(txt(ic,if(n=="Internet & Tools")20f else 22f,c,true).apply{gravity=Gravity.CENTER});addView(txt(n,9f,c,true).apply{gravity=Gravity.CENTER});setOnClickListener{when(n){"Home"->showHome();"Internet & Tools"->showCategory(cats.firstOrNull{it.title=="Internet & Tools"}?:cats.first());"Favorites"->showFavorites();else->showMore()}}};addView(item,LinearLayout.LayoutParams(0,d(60),1f))}}
     private fun top(title:String,back:()->Unit)=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(txt("‹",34f).apply{setPadding(0,0,d(15),0);setOnClickListener{back()}});addView(txt(title,20f,white,true),LinearLayout.LayoutParams(0,d(52),1f));addView(txt("⌕",25f).apply{setOnClickListener{showSearch()}})}
     private fun showHome(){destroyWeb();val p=base();val sc=ScrollView(this);val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         val h=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,d(5),0,d(14))};h.addView(txt("▶",37f,0xFF36B9FF.toInt(),true).apply{setPadding(0,0,d(10),0)})
         val brand=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(txt("ALL IN ONE",25f,white,true));addView(txt("Browse  •  Watch  •  Play  •  Enjoy",12f,muted))};h.addView(brand,LinearLayout.LayoutParams(0,-2,1f));h.addView(txt("⚙",24f).apply{gravity=Gravity.CENTER;background=shape(intArrayOf(0xFF182B55.toInt(),0xFF24154E.toInt()),28);setPadding(d(13),d(9),d(13),d(9));setOnClickListener{showMore()}});b.addView(h)
-        val sr=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=shape(intArrayOf(0xFF1C254A.toInt(),0xFF151A36.toInt()),25,0xFF343C79.toInt());setPadding(d(14),0,d(10),0)};sr.addView(txt("⌕",28f,0xFFB7C5FF.toInt()))
+        val sr=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=shape(intArrayOf(0xFF15151B.toInt(),0xFF08080B.toInt()),25,0xFF292933.toInt());setPadding(d(14),0,d(10),0)};sr.addView(txt("⌕",28f,0xFFB7C5FF.toInt()))
         val input=EditText(this).apply{hint="Search anything or enter website address";setHintTextColor(muted);setTextColor(white);textSize=14f;setSingleLine(true);imeOptions=EditorInfo.IME_ACTION_GO;setBackgroundColor(Color.TRANSPARENT);setOnEditorActionListener{_,_,_->openUrl(text.toString());true}};sr.addView(input,LinearLayout.LayoutParams(0,d(54),1f));sr.addView(action("➜"){openUrl(input.text.toString())});b.addView(sr)
         val quickTools=GridLayout(this).apply{columnCount=2}
         listOf(Triple("📄","PDF Tools","Merge, edit and protect PDFs"),Triple("🖼️","Image Tools","Resize, crop and enhance images")).forEach{item->
             val tile=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(d(16),d(15),d(12),d(14))
-                background=shape(intArrayOf(0xFF25366B.toInt(),0xFF151D3D.toInt()),20,0x665D7DFF)
+                background=shape(intArrayOf(0xFF17171D.toInt(),0xFF09090C.toInt()),20,0xFF292933.toInt())
                 addView(txt(item.first,27f))
                 addView(txt(item.second,15f,white,true).apply{setPadding(0,d(7),0,d(3))})
                 addView(txt(item.third,10f,muted))
@@ -112,16 +112,21 @@ class MainActivity : Activity() {
             quickTools.addView(tile,GridLayout.LayoutParams().apply{width=0;height=d(112);columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);setMargins(d(4),d(6),d(4),d(10))})
         }
         b.addView(quickTools)
-        val browserTile=LinearLayout(this).apply{
-            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(d(16),d(13),d(14),d(13))
-            background=shape(intArrayOf(0xFF263B79.toInt(),0xFF172044.toInt()),20,0x885D7DFF.toInt())
-            addView(txt("🌐",30f),LinearLayout.LayoutParams(d(48),-2))
-            val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;addView(txt("Open Browser",16f,white,true));addView(txt("Fast private browsing • Search or enter a website",11f,muted))}
-            addView(details,LinearLayout.LayoutParams(0,-2,1f));addView(txt("›",26f,0xFF8CB8FF.toInt()))
-            setOnClickListener{showSearch()}
-        }
-        b.addView(browserTile,LinearLayout.LayoutParams(-1,d(76)).apply{topMargin=d(9);bottomMargin=d(10)})
-        sc.addView(b);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("Home"));setContentView(p)
+                 b.addView(heading("Explore Categories"))
+         val categoryGrid=GridLayout(this).apply{columnCount=2}
+         cats.forEach{category->
+             val tile=LinearLayout(this).apply{
+                 orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(d(13),d(13),d(10),d(13))
+                 background=shape(intArrayOf(0xFF15151C.toInt(),0xFF08080B.toInt()),19,0xFF282832.toInt())
+                 addView(txt(category.icon,27f))
+                 val info=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(d(10),0,0,0);addView(txt(category.title,14f,white,true));addView(txt("${category.sites.size} sites",10f,muted))}
+                 addView(info,LinearLayout.LayoutParams(0,-2,1f))
+                 setOnClickListener{showCategory(category)}
+             }
+             categoryGrid.addView(tile,GridLayout.LayoutParams().apply{width=0;height=d(78);columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);setMargins(d(4),d(5),d(4),d(5))})
+         }
+         b.addView(categoryGrid)
+sc.addView(b);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(nav("Home"));setContentView(p)
     }
     private fun showCategories(){val p=base();p.addView(top("All Categories"){showHome()});val sc=ScrollView(this);val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};cats.forEach{c->val card=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(d(17),d(16),d(14),d(16));background=shape(c.colors,20);addView(txt(c.icon,29f));val t=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(d(12),0,0,0);addView(txt(c.title,17f,white,true));addView(txt("${c.sites.size} websites • ${c.subtitle}",11f,0xFFE0E6FF.toInt()))};addView(t,LinearLayout.LayoutParams(0,-2,1f));addView(txt("›",25f));setOnClickListener{showCategory(c)}};list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=d(12)})};sc.addView(list);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(action("＋ Add Category"){addCategoryDialog()});p.addView(nav("Categories"));setContentView(p)}
     private fun showCategory(c:Category){val p=base();p.addView(top(c.icon+"  "+c.title){showCategories()});val sc=ScrollView(this);val b=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};val hero=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(20),d(19),d(20),d(19));background=shape(c.colors,23);addView(txt(c.title,23f,white,true));addView(txt(c.subtitle+" • "+c.sites.size+" websites",13f,0xFFE4E8FF.toInt()))};b.addView(hero);b.addView(heading("Explore "+c.title+" Sites"));val grid=GridLayout(this).apply{columnCount=2};c.sites.forEach{s->val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(14),d(13),d(12),d(12));background=shape(intArrayOf(0xFF1C2855.toInt(),0xFF10172F.toInt()),20);addView(txt(s.name.take(1).uppercase(),26f,0xFF7DBBFF.toInt(),true));addView(txt(s.name,15f,white,true));addView(txt(s.hint,10f,muted));setOnClickListener{openUrl(s.url)};setOnLongClickListener{siteOptions(c,s);true}};grid.addView(card,GridLayout.LayoutParams().apply{width=0;height=d(110);columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);setMargins(d(4),d(5),d(4),d(5))})};b.addView(grid);sc.addView(b);p.addView(sc,LinearLayout.LayoutParams(-1,0,1f));p.addView(action("＋ Add Website"){addSiteDialog(c)});p.addView(nav("Internet & Tools"));setContentView(p)}
