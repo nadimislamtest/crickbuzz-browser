@@ -91,6 +91,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Image to PDF", "Create a PDF from a selected image offline") { pick(115, "image/*") }
         addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
+        addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
@@ -278,6 +279,8 @@ class ToolsActivity : Activity() {
             pickSecond -> { mergeToPicker(uri) }
             saveMerged -> mergePdfs(firstPdf!!, pendingSecond!!, uri)
             pickSplit -> splitDialog(uri)
+            122 -> reorderDialog(uri)
+            123 -> reorderPdf(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
             112 -> pdfPageOperation(uri, true)
@@ -303,6 +306,56 @@ class ToolsActivity : Activity() {
         }
     }
     private var pendingSecond: Uri? = null
+
+    private var pendingReorderPdf: Uri? = null
+    private var pendingPageOrder: List<Int> = emptyList()
+
+    private fun reorderDialog(uri: Uri) {
+        val orderInput = EditText(this).apply {
+            hint = "Example: 3,1,2,2"
+            setText("1,2,3")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(label("Enter page numbers in the new order. Repeat a number to duplicate that page.", 13f, 0xFFA9B4DC.toInt()))
+            addView(orderInput)
+        }
+        AlertDialog.Builder(this).setTitle("Reorder / Duplicate PDF pages").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                val pages = orderInput.text.toString().split(",", " ", ";").mapNotNull { it.trim().toIntOrNull() }
+                if (pages.isEmpty()) Toast.makeText(this, "Enter at least one page number", Toast.LENGTH_SHORT).show()
+                else {
+                    pendingReorderPdf = uri
+                    pendingPageOrder = pages
+                    create("application/pdf", "reordered-pages.pdf", 123)
+                }
+            }.show()
+    }
+
+    private fun reorderPdf(destination: Uri) {
+        val sourceUri = pendingReorderPdf ?: return
+        val order = pendingPageOrder
+        runTask("Reordering PDF pages…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            PDDocument.load(input).use { source ->
+                require(order.all { it in 1..source.numberOfPages }) {
+                    "Page numbers must be between 1 and " + source.numberOfPages
+                }
+                val outputDoc = PDDocument()
+                try {
+                    order.forEach { pageNumber -> outputDoc.importPage(source.getPage(pageNumber - 1)) }
+                    val output = File(cacheDir, "reordered_" + System.currentTimeMillis() + ".pdf")
+                    outputDoc.save(output)
+                    writeOutput(output, destination)
+                } finally {
+                    outputDoc.close()
+                }
+            }
+        }
+    }
+
     private fun mergeToPicker(second: Uri) {
         pendingSecond = second
         create("application/pdf", "merged.pdf", saveMerged)
