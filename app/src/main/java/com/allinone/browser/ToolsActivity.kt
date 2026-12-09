@@ -275,16 +275,14 @@ class ToolsActivity : Activity() {
             else destination.createFile(source.type ?: "application/octet-stream", name))
             ?: throw IllegalStateException("Could not create destination item")
         if (source.isDirectory) {
-            source.listFiles().forEach { child ->
+            source.listFiles().filterNotNull().forEach { child ->
                 copyDocumentTree(child, created, child.name ?: "copied_item")
             }
         } else {
-            contentResolver.openInputStream(source.uri).use { input ->
-                requireNotNull(input) { "Could not read source file" }
-                contentResolver.openOutputStream(created.uri, "w").use { output ->
-                    requireNotNull(output) { "Could not write destination file" }
-                    input.copyTo(output)
-                }
+            val input = requireNotNull(contentResolver.openInputStream(source.uri)) { "Could not read source file" }
+            input.use { sourceStream ->
+                val output = requireNotNull(contentResolver.openOutputStream(created.uri, "w")) { "Could not write destination file" }
+                output.use { destinationStream -> sourceStream.copyTo(destinationStream) }
             }
         }
         return created
