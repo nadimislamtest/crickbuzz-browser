@@ -57,6 +57,17 @@ jobs:
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/allinone/browser/MainActivity.kt
 
+      - name: Download open-source ad and tracker hosts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --retry 3 --connect-timeout 20 \
+            https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts \
+            -o app/src/main/assets/stevenblack-hosts.txt
+          grep -q "0.0.0.0" app/src/main/assets/stevenblack-hosts.txt
+          test -s app/src/main/assets/stevenblack-hosts.txt
+
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace clean assembleDebug
 
