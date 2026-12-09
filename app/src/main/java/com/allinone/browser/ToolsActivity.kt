@@ -15,6 +15,7 @@ import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.rendering.PDFRenderer
@@ -99,6 +100,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
         addAction(list, "Reorder / Duplicate PDF Pages", "Set a new page sequence or repeat pages") { pick(122, "application/pdf") }
         addAction(list, "PDF Text / Watermark / Page Numbers", "Add text overlays, watermarks or page numbers") { pick(124, "application/pdf") }
+        addAction(list, "PDF Markup & Shapes", "Add highlight, underline, strike-through, rectangles and arrows") { pick(142, "application/pdf") }
         addAction(list, "PDF Password Protect / Unlock", "Protect a PDF or unlock it using its existing password") { pick(132, "application/pdf") }
         addAction(list, "PDF Metadata Cleaner", "Remove common author, title and creator metadata") { pick(134, "application/pdf") }
         addAction(list, "Crop PDF Page Margins", "Trim the visible page area by custom margins") { pick(136, "application/pdf") }
@@ -448,6 +450,8 @@ class ToolsActivity : Activity() {
             138 -> { pendingSignatureImage = uri; pick(139, "application/pdf") }
             139 -> signaturePlacementDialog(uri)
             140 -> applySignatureImage(uri)
+            142 -> pdfMarkupDialog(uri)
+            143 -> applyPdfMarkup(uri)
             125 -> applyPdfMark(uri)
             saveSplit -> splitPdf(pendingSplit!!, uri, splitStart, splitEnd)
             111 -> pdfPageOperation(uri, false)
@@ -481,6 +485,109 @@ class ToolsActivity : Activity() {
 
 
 
+
+
+    private var pendingMarkupPdf: Uri? = null
+    private var pendingMarkupMode = 0
+    private var pendingMarkupPage = 1
+    private var pendingMarkupX = 40f
+    private var pendingMarkupY = 40f
+    private var pendingMarkupWidth = 180f
+    private var pendingMarkupHeight = 28f
+
+    private fun pdfMarkupDialog(uri: Uri) {
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ToolsActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Highlight area", "Underline", "Strikethrough", "Rectangle outline", "Arrow"))
+        }
+        val page = EditText(this).apply { hint = "Page number"; setText("1"); inputType = 2 }
+        val x = EditText(this).apply { hint = "X position (pt)"; setText("40"); inputType = 8194 }
+        val y = EditText(this).apply { hint = "Y position (pt)"; setText("40"); inputType = 8194 }
+        val width = EditText(this).apply { hint = "Width (pt)"; setText("180"); inputType = 8194 }
+        val height = EditText(this).apply { hint = "Height (pt)"; setText("28"); inputType = 8194 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(mode); addView(page); addView(x); addView(y); addView(width); addView(height)
+            addView(label("Coordinates use PDF points from the bottom-left corner of the page.", 12f, 0xFFA9B4DC.toInt()))
+        }
+        AlertDialog.Builder(this).setTitle("PDF Markup & Shapes").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Apply") { _, _ ->
+                pendingMarkupPdf = uri
+                pendingMarkupMode = mode.selectedItemPosition
+                pendingMarkupPage = (page.text.toString().toIntOrNull() ?: 1).coerceAtLeast(1)
+                pendingMarkupX = (x.text.toString().toFloatOrNull() ?: 40f).coerceAtLeast(0f)
+                pendingMarkupY = (y.text.toString().toFloatOrNull() ?: 40f).coerceAtLeast(0f)
+                pendingMarkupWidth = (width.text.toString().toFloatOrNull() ?: 180f).coerceAtLeast(1f)
+                pendingMarkupHeight = (height.text.toString().toFloatOrNull() ?: 28f).coerceAtLeast(1f)
+                create("application/pdf", "annotated-document.pdf", 143)
+            }.show()
+    }
+
+    private fun applyPdfMarkup(destination: Uri) {
+        val sourceUri = pendingMarkupPdf ?: return
+        runTask("Applying PDF markup…") {
+            val input = cacheCopy(sourceUri, "pdf")
+            PDDocument.load(input).use { document ->
+                require(pendingMarkupPage in 1..document.numberOfPages) {
+                    "Page number must be between 1 and " + document.numberOfPages
+                }
+                val page = document.getPage(pendingMarkupPage - 1)
+                val bounds = page.mediaBox
+                require(pendingMarkupX + pendingMarkupWidth <= bounds.width &&
+                    pendingMarkupY + pendingMarkupHeight <= bounds.height) {
+                    "Markup area is outside the selected page"
+                }
+                PDPageContentStream(document, page, PDPageContentStream.AppendMode.APPEND, true, true).use { stream ->
+                    when (pendingMarkupMode) {
+                        0 -> {
+                            val state = PDExtendedGraphicsState()
+                            state.setNonStrokingAlphaConstant(0.28f)
+                            stream.setGraphicsStateParameters(state)
+                            stream.setNonStrokingColor(255, 235, 70)
+                            stream.addRect(pendingMarkupX, pendingMarkupY, pendingMarkupWidth, pendingMarkupHeight)
+                            stream.fill()
+                        }
+                        1, 2 -> {
+                            stream.setStrokingColor(30, 105, 235)
+                            stream.setLineWidth(2.2f)
+                            val lineY = if (pendingMarkupMode == 1) pendingMarkupY else pendingMarkupY + pendingMarkupHeight / 2f
+                            stream.moveTo(pendingMarkupX, lineY)
+                            stream.lineTo(pendingMarkupX + pendingMarkupWidth, lineY)
+                            stream.stroke()
+                        }
+                        3 -> {
+                            stream.setStrokingColor(220, 70, 80)
+                            stream.setLineWidth(2f)
+                            stream.addRect(pendingMarkupX, pendingMarkupY, pendingMarkupWidth, pendingMarkupHeight)
+                            stream.stroke()
+                        }
+                        else -> {
+                            stream.setStrokingColor(30, 145, 220)
+                            stream.setLineWidth(2f)
+                            val x1 = pendingMarkupX
+                            val y1 = pendingMarkupY
+                            val x2 = x1 + pendingMarkupWidth
+                            val y2 = y1 + pendingMarkupHeight
+                            stream.moveTo(x1, y1); stream.lineTo(x2, y2); stream.stroke()
+                            val angle = kotlin.math.atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
+                            val head = 11f
+                            val a1 = angle + Math.PI * 0.82
+                            val a2 = angle - Math.PI * 0.82
+                            stream.moveTo(x2, y2)
+                            stream.lineTo((x2 - head * kotlin.math.cos(a1)).toFloat(), (y2 - head * kotlin.math.sin(a1)).toFloat())
+                            stream.moveTo(x2, y2)
+                            stream.lineTo((x2 - head * kotlin.math.cos(a2)).toFloat(), (y2 - head * kotlin.math.sin(a2)).toFloat())
+                            stream.stroke()
+                        }
+                    }
+                }
+                val output = File(cacheDir, "markup_pdf_" + System.currentTimeMillis() + ".pdf")
+                document.save(output)
+                writeOutput(output, destination)
+            }
+        }
+    }
 
     private var pendingSignatureImage: Uri? = null
     private var pendingSignaturePdf: Uri? = null
