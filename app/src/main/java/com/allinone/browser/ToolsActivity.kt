@@ -271,8 +271,8 @@ class ToolsActivity : Activity() {
     }
 
     private fun copyDocumentTree(source: DocumentFile, destination: DocumentFile, name: String): DocumentFile {
-        val created = if (source.isDirectory) destination.createDirectory(name)
-            else destination.createFile(source.type ?: "application/octet-stream", name)
+        val created = (if (source.isDirectory) destination.createDirectory(name)
+            else destination.createFile(source.type ?: "application/octet-stream", name))
             ?: throw IllegalStateException("Could not create destination item")
         if (source.isDirectory) {
             source.listFiles().forEach { child ->
