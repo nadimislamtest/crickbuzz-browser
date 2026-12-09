@@ -144,26 +144,45 @@ class ToolsActivity : Activity() {
         }
         controls.addView(button("＋ New folder") { createFolder(folder) }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(controls)
+        val search = EditText(this).apply {
+            hint = "Search files and folders"
+            setSingleLine(true)
+            setTextColor(-1)
+            setHintTextColor(0xFFA9B4DC.toInt())
+        }
+        page.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val entries = folder.listFiles().sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name?.lowercase() ?: "" })
-        if (entries.isEmpty()) list.addView(label("This folder is empty", 14f, 0xFFA9B4DC.toInt()).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(30), 0, dp(30))
-        })
-        entries.forEach { item ->
-            val title = (if (item.isDirectory) "📁  " else "📄  ") + (item.name ?: "Unnamed")
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                setBackgroundColor(card)
-                addView(label(title, 14f, -1, true))
-                addView(label(if (item.isDirectory) "Folder" else item.type ?: "File", 11f, 0xFFA9B4DC.toInt()))
-                setOnClickListener { if (item.isDirectory) showFolderManager(item) else openDocumentFile(item) }
-                setOnLongClickListener { documentFileMenu(item); true }
+        fun renderEntries(query: String) {
+            list.removeAllViews()
+            val visible = entries.filter { (it.name ?: "").contains(query, ignoreCase = true) }
+            if (visible.isEmpty()) {
+                list.addView(label(if (query.isBlank()) "This folder is empty" else "No matching files", 14f, 0xFFA9B4DC.toInt()).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(30), 0, dp(30))
+                })
             }
-            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            visible.forEach { item ->
+                val title = (if (item.isDirectory) "📁  " else "📄  ") + (item.name ?: "Unnamed")
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setBackgroundColor(card)
+                    addView(label(title, 14f, -1, true))
+                    addView(label(if (item.isDirectory) "Folder" else item.type ?: "File", 11f, 0xFFA9B4DC.toInt()))
+                    setOnClickListener { if (item.isDirectory) showFolderManager(item) else openDocumentFile(item) }
+                    setOnLongClickListener { documentFileMenu(item); true }
+                }
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
         }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderEntries(s?.toString() ?: "") }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        renderEntries("")
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(page)
@@ -183,7 +202,7 @@ class ToolsActivity : Activity() {
     }
 
     private fun documentFileMenu(file: DocumentFile) {
-        val options = if (file.isDirectory) arrayOf("Open folder", "Rename", "Delete") else arrayOf("Open", "Share", "Rename", "Copy to folder", "Move to folder", "Delete")
+        val options = if (file.isDirectory) arrayOf("Open folder", "Rename", "Copy to folder", "Move to folder", "Delete") else arrayOf("Open", "Share", "Rename", "Copy to folder", "Move to folder", "Delete")
         AlertDialog.Builder(this).setTitle(file.name ?: "File").setItems(options) { _, which ->
             when (options[which]) {
                 "Open folder" -> showFolderManager(file)
@@ -213,38 +232,61 @@ class ToolsActivity : Activity() {
     }
 
     private fun copyOrMoveDocumentFile(source: DocumentFile, destination: DocumentFile, move: Boolean) {
-        if (source.isDirectory) {
-            Toast.makeText(this, "Folder copy/move is not supported yet", Toast.LENGTH_LONG).show()
+        if (isDestinationInside(source, destination)) {
+            Toast.makeText(this, "Choose a destination outside the source folder", Toast.LENGTH_LONG).show()
             return
         }
-        runTask(if (move) "Moving file…" else "Copying file…") {
-            val originalName = source.name ?: "copied_file"
+        runTask(if (move) "Moving item…" else "Copying item…") {
+            val originalName = source.name ?: "copied_item"
             val base = originalName.substringBeforeLast('.', originalName)
             val extension = originalName.substringAfterLast('.', "")
             var outputName = originalName
             var suffix = 1
             while (destination.findFile(outputName)?.exists() == true) {
-                outputName = if (extension.isBlank()) "$base ($suffix)" else "$base ($suffix).$extension"
+                outputName = if (extension.isBlank() || source.isDirectory) "$base ($suffix)" else "$base ($suffix).$extension"
                 suffix++
             }
-            val created = destination.createFile(source.type ?: "application/octet-stream", outputName)
-                ?: throw IllegalStateException("Could not create the destination file")
-            contentResolver.openInputStream(source.uri).use { input ->
-                requireNotNull(input) { "Could not read the source file" }
-                contentResolver.openOutputStream(created.uri, "w").use { output ->
-                    requireNotNull(output) { "Could not write the destination file" }
-                    input.copyTo(output)
-                }
-            }
+            val created = copyDocumentTree(source, destination, outputName)
             if (move && !source.delete()) {
                 created.delete()
-                throw IllegalStateException("Copied successfully, but the original file could not be removed")
+                throw IllegalStateException("Copied successfully, but the original item could not be removed")
             }
             runOnUiThread {
                 Toast.makeText(this, if (move) "File moved" else "File copied", Toast.LENGTH_SHORT).show()
                 currentFolder?.let { showFolderManager(it) }
             }
         }
+    }
+
+
+    private fun isDestinationInside(source: DocumentFile, destination: DocumentFile): Boolean {
+        if (!source.isDirectory) return false
+        var current: DocumentFile? = destination
+        while (current != null) {
+            if (current.uri == source.uri) return true
+            current = current.parentFile
+        }
+        return false
+    }
+
+    private fun copyDocumentTree(source: DocumentFile, destination: DocumentFile, name: String): DocumentFile {
+        val created = if (source.isDirectory) destination.createDirectory(name)
+            else destination.createFile(source.type ?: "application/octet-stream", name)
+            ?: throw IllegalStateException("Could not create destination item")
+        if (source.isDirectory) {
+            source.listFiles().forEach { child ->
+                copyDocumentTree(child, created, child.name ?: "copied_item")
+            }
+        } else {
+            contentResolver.openInputStream(source.uri).use { input ->
+                requireNotNull(input) { "Could not read source file" }
+                contentResolver.openOutputStream(created.uri, "w").use { output ->
+                    requireNotNull(output) { "Could not write destination file" }
+                    input.copyTo(output)
+                }
+            }
+        }
+        return created
     }
 
     private fun renameDocumentFile(file: DocumentFile) {
