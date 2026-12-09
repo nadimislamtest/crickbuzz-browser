@@ -146,7 +146,7 @@ class ToolsActivity : Activity() {
         contentResolver.openOutputStream(uri, "w").use { output ->
             file.inputStream().use { input -> input.copyTo(output!!) }
         }
-        Toast.makeText(this, "Saved: ${uri.lastPathSegment}", Toast.LENGTH_LONG).show()
+        runOnUiThread { Toast.makeText(this, "Saved: ${uri.lastPathSegment}", Toast.LENGTH_LONG).show() }
     }
     private fun create(mime: String, name: String, code: Int) {
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -266,24 +266,41 @@ class ToolsActivity : Activity() {
     private fun showDownloads() {
         val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
         val cursor = manager.query(android.app.DownloadManager.Query())
+        val ids = mutableListOf<Long>()
         val items = mutableListOf<String>()
         cursor?.use {
-            val title = it.getColumnIndex(android.app.DownloadManager.COLUMN_TITLE)
-            val status = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
+            val idCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_ID)
+            val titleCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_TITLE)
+            val statusCol = it.getColumnIndex(android.app.DownloadManager.COLUMN_STATUS)
             while (it.moveToNext()) {
-                val name = if (title >= 0) it.getString(title) else "Download"
-                val state = if (status >= 0) when (it.getInt(status)) {
+                val id = if (idCol >= 0) it.getLong(idCol) else -1L
+                val name = if (titleCol >= 0) it.getString(titleCol) else "Download"
+                val state = if (statusCol >= 0) when (it.getInt(statusCol)) {
                     android.app.DownloadManager.STATUS_SUCCESSFUL -> "Completed"
                     android.app.DownloadManager.STATUS_FAILED -> "Failed"
                     android.app.DownloadManager.STATUS_PAUSED -> "Paused"
                     else -> "In progress"
                 } else "Unknown"
+                ids.add(id)
                 items.add("$name — $state")
             }
         }
-        if (items.isEmpty()) items.add("No downloads recorded yet.")
+        if (items.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Downloads").setMessage("No downloads recorded yet.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
         AlertDialog.Builder(this).setTitle("Downloads").setItems(items.toTypedArray()) { _, index ->
-            Toast.makeText(this, items[index], Toast.LENGTH_SHORT).show()
+            val id = ids[index]
+            val uri = manager.getUriForDownloadedFile(id)
+            if (uri != null) {
+                val mime = contentResolver.getType(uri) ?: "*/*"
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                catch (_: Exception) { Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show() }
+            } else {
+                AlertDialog.Builder(this).setMessage(items[index]).setPositiveButton("OK", null)
+                    .setNeutralButton("Remove record") { _, _ -> manager.remove(id); showDownloads() }.show()
+            }
         }.setPositiveButton("Close", null).show()
     }
 
