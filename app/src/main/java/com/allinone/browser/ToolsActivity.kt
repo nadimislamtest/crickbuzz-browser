@@ -89,6 +89,7 @@ class ToolsActivity : Activity() {
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         addAction(list, "Merge PDF", "Combine two PDF files offline") { pick(pickFirst, "application/pdf") }
+        addAction(list, "Merge Multiple PDFs", "Select and combine several PDFs in one operation") { pick(130, "application/pdf") }
         addAction(list, "Image to PDF", "Create a PDF from a selected image offline") { pick(115, "image/*") }
         addAction(list, "PDF Page to Image", "Export a selected PDF page as PNG offline") { pick(116, "application/pdf") }
         addAction(list, "Split / Extract PDF", "Keep selected page range as a new PDF") { pick(pickSplit, "application/pdf") }
@@ -334,13 +335,25 @@ class ToolsActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             this.type = type
-            if (type == "*/*" || code == 127) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            if (type == "*/*" || code == 127 || code == 130) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         startActivityForResult(intent, code)
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK || data == null) return
+        if (requestCode == 130) {
+            val selected = mutableListOf<Uri>()
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) selected.add(clip.getItemAt(i).uri) }
+            if (selected.isEmpty()) data.data?.let { selected.add(it) }
+            if (selected.size < 2) {
+                Toast.makeText(this, "Select at least two PDF files", Toast.LENGTH_SHORT).show()
+            } else {
+                pendingMergeUris = selected
+                create("application/pdf", "merged-documents.pdf", 131)
+            }
+            return
+        }
         if (requestCode == 127) {
             val selected = mutableListOf<Uri>()
             data.clipData?.let { clip -> for (i in 0 until clip.itemCount) selected.add(clip.getItemAt(i).uri) }
@@ -357,6 +370,7 @@ class ToolsActivity : Activity() {
         val uri = data.data ?: return
         when (requestCode) {
             pickFirst -> { firstPdf = uri; pick(pickSecond, "application/pdf") }
+            131 -> mergeMultiplePdfs(pendingMergeUris, uri)
             pickSecond -> { mergeToPicker(uri) }
             saveMerged -> mergePdfs(firstPdf!!, pendingSecond!!, uri)
             pickSplit -> splitDialog(uri)
@@ -514,6 +528,20 @@ class ToolsActivity : Activity() {
                     outputDoc.close()
                 }
             }
+        }
+    }
+
+
+    private var pendingMergeUris: List<Uri> = emptyList()
+
+    private fun mergeMultiplePdfs(uris: List<Uri>, destination: Uri) {
+        runTask("Merging " + uris.size + " PDFs…") {
+            val output = File(cacheDir, "merged_many_" + System.currentTimeMillis() + ".pdf")
+            val merger = PDFMergerUtility()
+            uris.forEachIndexed { index, uri -> merger.addSource(cacheCopy(uri, "pdf")) }
+            merger.destinationFileName = output.absolutePath
+            merger.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly())
+            writeOutput(output, destination)
         }
     }
 
