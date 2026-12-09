@@ -1274,7 +1274,7 @@ class ToolsActivity : Activity() {
             addView(label("100 contrast and 100 saturation keep the original level.", 12f, 0xFFA9B4DC.toInt()))
             addView(brightness); addView(contrast); addView(saturation)
         }
-        AlertDialog.Builder(this).setTitle("Image Adjustments").setView(box)
+        val dialog = AlertDialog.Builder(this).setTitle("Image Adjustments").setView(box)
             .setNegativeButton("Cancel", null).setPositiveButton("Apply") { _, _ ->
                 val b = (brightness.text.toString().toIntOrNull() ?: 0).coerceIn(-100, 100).toFloat()
                 val c = (contrast.text.toString().toIntOrNull() ?: 100).coerceIn(0, 200) / 100f
@@ -1303,7 +1303,9 @@ class ToolsActivity : Activity() {
                 imageQuality = 90
                 targetSizeKb = 0
                 create("image/jpeg", "adjusted-image.jpg", saveImage)
-            }.setOnDismissListener { if (pendingBitmap !== source) source.recycle() }.show()
+            }.create()
+        dialog.setOnDismissListener { if (pendingBitmap !== source) source.recycle() }
+        dialog.show()
     }
 
     private var pendingBitmap: Bitmap? = null
