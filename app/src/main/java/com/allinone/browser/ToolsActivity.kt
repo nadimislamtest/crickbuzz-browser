@@ -97,6 +97,7 @@ class ToolsActivity : Activity() {
         addAction(list, "Resize & Compress Image", "Resize by pixels and save as JPG, PNG or WebP offline") { pick(pickImage, "image/*") }
         addAction(list, "Image Filters", "Apply grayscale, sepia, vintage, warm, cool and contrast filters") { pick(126, "image/*") }
         addAction(list, "Custom Image Crop", "Crop any rectangular area by pixel coordinates") { pick(129, "image/*") }
+        addAction(list, "Batch Image Resize", "Resize and compress multiple images into a selected folder") { pick(127, "image/*") }
         addAction(list, "File Manager", "Browse folders, open, share, rename, delete and create folders") { openFolderManager() }
         addAction(list, "APK Manager", "Inspect an APK and optionally open Android's installer") { pick(pickApk, "application/vnd.android.package-archive") }
         addAction(list, "Downloads", "View this app's download queue and status") { showDownloads() }
@@ -225,6 +226,69 @@ class ToolsActivity : Activity() {
         }
     }
 
+
+    private var batchImageUris: List<Uri> = emptyList()
+    private var batchMaxWidth = 1280
+    private var batchMaxHeight = 1280
+    private var batchQuality = 85
+
+    private fun batchResizeDialog(uris: List<Uri>) {
+        batchImageUris = uris
+        val width = EditText(this).apply { hint = "Maximum width (px)"; setText("1280"); inputType = 2 }
+        val height = EditText(this).apply { hint = "Maximum height (px)"; setText("1280"); inputType = 2 }
+        val quality = EditText(this).apply { hint = "JPG quality (1–100)"; setText("85"); inputType = 2 }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), 0)
+            addView(label(uris.size.toString() + " image(s) selected. Aspect ratio will be preserved.", 13f, 0xFFA9B4DC.toInt()))
+            addView(width); addView(height); addView(quality)
+        }
+        AlertDialog.Builder(this).setTitle("Batch resize & compress").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Choose output folder") { _, _ ->
+                batchMaxWidth = (width.text.toString().toIntOrNull() ?: 1280).coerceIn(1, 12000)
+                batchMaxHeight = (height.text.toString().toIntOrNull() ?: 1280).coerceIn(1, 12000)
+                batchQuality = (quality.text.toString().toIntOrNull() ?: 85).coerceIn(1, 100)
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }, 128)
+            }.show()
+    }
+
+    private fun batchResizeToFolder(folderUri: Uri) {
+        val folder = DocumentFile.fromTreeUri(this, folderUri) ?: return
+        runTask("Batch processing images…") {
+            var saved = 0
+            batchImageUris.forEachIndexed { index, uri ->
+                try {
+                    val source = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: return@forEachIndexed
+                    val scale = minOf(
+                        batchMaxWidth.toFloat() / source.width,
+                        batchMaxHeight.toFloat() / source.height,
+                        1f
+                    )
+                    val width = (source.width * scale).toInt().coerceAtLeast(1)
+                    val height = (source.height * scale).toInt().coerceAtLeast(1)
+                    val resized = Bitmap.createScaledBitmap(source, width, height, true)
+                    val cursor = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    val originalName = cursor?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "image_" + (index + 1)
+                    val baseName = originalName.substringBeforeLast('.', originalName)
+                    val outputFile = folder.createFile("image/jpeg", baseName + "_resized.jpg")
+                    if (outputFile != null) {
+                        contentResolver.openOutputStream(outputFile.uri, "w").use { stream ->
+                            if (stream != null) resized.compress(Bitmap.CompressFormat.JPEG, batchQuality, stream)
+                        }
+                        saved++
+                    }
+                    if (resized !== source) resized.recycle()
+                    source.recycle()
+                } catch (_: Exception) { }
+            }
+            runOnUiThread {
+                Toast.makeText(this, "Saved " + saved + " of " + batchImageUris.size + " images", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun exportBookmarks(uri: Uri) {
         try {
             val favorites = getSharedPreferences("all_in_one", MODE_PRIVATE)
@@ -270,14 +334,27 @@ class ToolsActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             this.type = type
-            if (type == "*/*") putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            if (type == "*/*" || code == 127) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         startActivityForResult(intent, code)
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
+        if (resultCode != RESULT_OK || data == null) return
+        if (requestCode == 127) {
+            val selected = mutableListOf<Uri>()
+            data.clipData?.let { clip -> for (i in 0 until clip.itemCount) selected.add(clip.getItemAt(i).uri) }
+            if (selected.isEmpty()) data.data?.let { selected.add(it) }
+            if (selected.isNotEmpty()) batchResizeDialog(selected)
+            return
+        }
+        if (requestCode == 128) {
+            val folderUri = data.data ?: return
+            try { contentResolver.takePersistableUriPermission(folderUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) { }
+            batchResizeToFolder(folderUri)
+            return
+        }
+        val uri = data.data ?: return
         when (requestCode) {
             pickFirst -> { firstPdf = uri; pick(pickSecond, "application/pdf") }
             pickSecond -> { mergeToPicker(uri) }
